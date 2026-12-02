@@ -3008,6 +3008,9 @@ function render(){
   if(window.__currentPage && window.__currentPage!=='arac-yonetimi') renderCurrentPage();
   updateShellChrome();
 }
+function guncelKiraciAdi(v){
+  return v && v.durum!=='Müsait' ? String(v.kiraciAdi||v.yer||'').trim() : '';
+}
 function esc(s){const d=document.createElement('div');d.textContent=s==null?'':s;return d.innerHTML;}
 
 // v.168: Arama kutularında her tuş vuruşunda tüm listeyi yeniden çizmek (özellikle
@@ -5392,7 +5395,9 @@ async function saveIade(id){
     iadeKmAsim: kmAsim,
     ...iadeFotoFields,
     // Kiracıya/aktif kiralamaya özel canlı alanlar — bir sonraki kiralama bunları sıfırdan doldurur.
-    kiraciAdi: undefined, teslimTarih: undefined, teslimKm: undefined,
+    kiraciAdi: undefined, kiraciTel: undefined, kiraciVergi: undefined,
+    kiraciAdres: undefined, kiraciEhliyet: undefined, customerId: undefined,
+    teslimTarih: undefined, teslimKm: undefined,
     kmLimiti: undefined, kmAsimFiyat: undefined, depozito: undefined,
     kira: undefined, kiraBitis: undefined,
     // v.259b: iade km'si (kmBit), aracın genel "mevcut km" hesabının okuduğu v.sonKm'ye de
@@ -5403,7 +5408,7 @@ async function saveIade(id){
     kiraGecmisi: [...(v.kiraGecmisi||[]), {
       bas: kiraBas, bitis: iadeTarih,
       kmBas, kmBit, kullanim: kmBit-kmBas,
-      kiraci: v.yer||v.kiraciAdi||'',
+      kiraci: v.kiraciAdi||v.yer||'',
       yakit: document.getElementById('iadeYakit')?.value||'',
       hasar: document.getElementById('iadeHasar')?.value||'',
       not: document.getElementById('iadeNot')?.value?.trim()||'',
@@ -5481,7 +5486,7 @@ async function saveIade(id){
     if(iadeImza.kirayaVeren) await storageAPI.set('imza_iade_'+id+'_'+iadeTarih+'_kirayaVeren', iadeImza.kirayaVeren).catch(()=>{});
     iadeTutanakAc(v, {
       tutanakTarihi: fmtTarih(iadeTarih),
-      kiraci: (soz&&soz.kiraci)||v.yer||v.kiraciAdi||'',
+      kiraci: (soz&&soz.kiraci)||v.kiraciAdi||v.yer||'',
       kiraciVKN: (soz&&soz.kiraciVKN)||'',
       kiraBas, iadeTarih, kmBas, kmBit,
       yakit: tYakit, hasar: tHasar, not: tNot,
@@ -6563,10 +6568,10 @@ async function kirayaVerVeSozlesme(format){
       ...v,
       durum: 'Kirada',
       kiraciAdi: kiraci,
-      kiraciVergi: kiraciVKN||v.kiraciVergi||'',
-      kiraciTel: kiraciTel||v.kiraciTel||'',
-      kiraciAdres: kiraciAdres||v.kiraciAdres||'',
-      kiraciEhliyet: kiraciEhliyet||v.kiraciEhliyet||'',
+      kiraciVergi: kiraciVKN||'',
+      kiraciTel: kiraciTel||'',
+      kiraciAdres: kiraciAdres||'',
+      kiraciEhliyet: kiraciEhliyet||'',
       kira: kira||v.kira||0,
       kiraBitis: bitis,
       sozlesmeBitis: bitis,
@@ -6945,7 +6950,7 @@ function openVehicleDetail(id){
   // ekranına (Araç Kirala, Yeni Sözleşme, Kiralama İşlemleri>Teslim, Araç Düzenle>Belgeler)
   // dağılmış durumdaydı; bu bölüm var olan tüm bu alanları TEK bakışta, tek yerde topluyor
   // (veri taşımıyor, sadece bir araya getiriyor) + km aşımı durumunu (v.75'teki aynı formülle) gösteriyor.
-  const kiralamaBilgisiVar = !!(v.kiraciAdi || v.teslimTarih || v.kmLimiti || v.sozlesmeBitis || v.kiraBitis || v.durum==='Kirada' || v.durum==='Serviste');
+  const kiralamaBilgisiVar = v.durum!=='Müsait' && !!(v.kiraciAdi || v.teslimTarih || v.kmLimiti || v.sozlesmeBitis || v.kiraBitis || v.durum==='Kirada' || v.durum==='Serviste');
   // v.162: bu hesap artık hesaplaKmDurum(v) ortak fonksiyonunda (formül AYNEN korunur) — bkz. yukarısı.
   const kmDurum = hesaplaKmDurum(v);
 
@@ -6986,7 +6991,7 @@ function openVehicleDetail(id){
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr ${v.ruhsatSeriNo?'1fr':''};gap:10px;margin-bottom:16px;">
           <div style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;">
             <div style="font-size:10px;color:var(--steel-300);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px;">Çalıştığı Yer</div>
-            <div style="font-size:14px;font-weight:600;color:var(--paper);">${esc(v.yer||v.kiraciAdi||'—')}</div>
+            <div style="font-size:14px;font-weight:600;color:var(--paper);">${esc(guncelKiraciAdi(v)||'—')}</div>
           </div>
           <div style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;">
             <div style="font-size:10px;color:var(--steel-300);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px;">Toplam Masraf</div>
@@ -7575,7 +7580,7 @@ ${logoTag}
 <table>
  <tr><th>Plaka</th><td>${esc(v.plaka)}</td><th>Model Yılı</th><td>${esc(v.modelYili||'—')}</td></tr>
  <tr><th>Marka/Model</th><td>${esc([v.marka,v.model,v.versiyon].filter(Boolean).join(' ')||'—')}</td><th>Renk</th><td>${esc(v.renk||'—')}</td></tr>
- <tr><th>Durum</th><td>${esc(v.durum||'—')}</td><th>Çalıştığı Yer</th><td>${esc(v.yer||v.kiraciAdi||'—')}</td></tr>
+ <tr><th>Durum</th><td>${esc(v.durum||'—')}</td><th>Çalıştığı Yer</th><td>${esc(guncelKiraciAdi(v)||'—')}</td></tr>
 </table>
 
 ${belgeler.length ? `<h2>Belge Durumu</h2><table><tr><th>Belge</th><th>Tarih</th><th>Durum</th></tr>
@@ -14995,10 +15000,11 @@ async function ykTeslimEt(){
   vehicles[idx] = {
     ...v,
     durum: 'Kirada',
-    kiraciAdi: kiraci||v.kiraciAdi||'',
-    kiraciVergi: musteri ? (musteri.vkn||musteri.tc||'') : (v.kiraciVergi||''),
-    kiraciTel: musteri ? (musteri.telefon||'') : (v.kiraciTel||''),
-    kiraciAdres: musteri ? (musteri.adres||'') : (v.kiraciAdres||''),
+    kiraciAdi: kiraci||sozRec.data.kiraci||'',
+    kiraciVergi: musteri ? (musteri.vkn||musteri.tc||'') : (sozRec.data.kiraciVergi||sozRec.data.kiraciVKN||''),
+    kiraciTel: musteri ? (musteri.telefon||'') : (sozRec.data.kiraciTel||''),
+    kiraciAdres: musteri ? (musteri.adres||'') : (sozRec.data.kiraciAdres||''),
+    kiraciEhliyet: musteri ? (musteri.ehliyetNo||'') : (sozRec.data.kiraciEhliyet||''),
     kira: r.kiraTutari||v.kira||0,
     kiraBitis: r.bitis||v.kiraBitis,
     sozlesmeBitis: r.bitis||v.sozlesmeBitis,
@@ -15273,7 +15279,7 @@ function renderKiralamaPage(){
             <div style="display:flex;align-items:center;gap:10px;">
               <span style="font-family:monospace;font-weight:700;font-size:13px;color:var(--text);">${esc(v.plaka)}</span>
               <span style="font-size:12px;color:var(--text-3);">${esc([v.marka,v.model].filter(Boolean).join(' '))}</span>
-              <span style="font-size:12px;color:var(--text-3);">${esc(v.yer||v.kiraciAdi||'')}</span>
+              <span style="font-size:12px;color:var(--text-3);">${esc(guncelKiraciAdi(v))}</span>
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
               <span style="font-size:12px;font-weight:700;color:#E1554E;">${Math.abs(dl||0)} gün geçti</span>
@@ -15297,7 +15303,7 @@ function renderKiralamaPage(){
             <div style="display:flex;align-items:center;gap:10px;">
               <span style="font-family:monospace;font-weight:700;font-size:13px;color:var(--text);">${esc(v.plaka)}</span>
               <span style="font-size:12px;color:var(--text-3);">${esc([v.marka,v.model].filter(Boolean).join(' '))}</span>
-              <span style="font-size:12px;color:var(--text-3);">${esc(v.yer||v.kiraciAdi||'')}</span>
+              <span style="font-size:12px;color:var(--text-3);">${esc(guncelKiraciAdi(v))}</span>
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
               <span style="font-size:12px;font-weight:700;color:${renk};">${dl} gün kaldı</span>
@@ -15319,7 +15325,7 @@ function renderKiralamaPage(){
             <td><span class="mini-plaka">${esc(v.plaka)}</span></td>
             <td>${esc([v.marka,v.model].filter(Boolean).join(' ')||'—')}</td>
             <td>${esc(v.modelYili||'—')}</td>
-            <td>${esc(v.yer||'—')}</td>
+            <td>${esc(guncelKiraciAdi(v)||'—')}</td>
           </tr>`).join('')}</tbody>
       </table></div>` : `<div style="padding:14px 4px;font-size:13px;color:var(--steel-300);">Şu an müsait araç yok — tüm filo kirada veya serviste.</div>`}
     </div>
@@ -25431,7 +25437,7 @@ window.filoTabloGoster = function(){
             <td><span class="mini-plaka">${esc(v.plaka)}</span></td>
             <td style="font-size:12.5px;">${esc([v.marka,v.model].filter(Boolean).join(' ')||'—')}</td>
             <td><span style="font-size:11px;font-weight:700;color:${dr};">● ${esc(v.durum||'—')}</span></td>
-            <td style="font-size:12px;">${esc(v.yer||v.kiraciAdi||'—')}</td>
+            <td style="font-size:12px;">${esc(guncelKiraciAdi(v)||'—')}</td>
             <td style="font-size:12px;">${v.teslimTarih?fmtTarih(v.teslimTarih):'—'}</td>
             <td style="font-size:12px;">${(v.kiraBitis||v.sozlesmeBitis)?fmtTarih(v.kiraBitis||v.sozlesmeBitis):'—'}</td>
           </tr>`;
