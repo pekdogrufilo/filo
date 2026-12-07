@@ -14642,16 +14642,17 @@ async function kiralamaDuzenleKaydet(rentalId){
       await persistSozlesmeler();
     }
 
-    await persistRentals();
-    await persistVehicles();
+    if(!await persistRentals() || !await persist()){
+      hataEl.textContent='Kayıt doğrulanamadı. Kiralamalar listesini kontrol edip tekrar deneyin.'; hataEl.style.display='block'; return;
+    }
 
     document.getElementById('kiralamaDuzenleOverlay').remove();
     showToast('Kiralama bilgileri güncellendi.');
     logActivity('edit', `Kiralama düzenlendi: <b>${esc(v.plaka)}</b> — ${esc(kiraciAdi)} (${fmtTarih(baslangic)} - ${fmtTarih(bitis)})`);
 
+    render();
     renderKiralamaPage();
-    if(window.__currentPage==='arac-yonetimi') renderAracYonetimi();
-    if(window.__currentPage==='dashboard') renderDashboard();
+    if(window.__currentPage && window.__currentPage!=='arac-yonetimi' && window.__currentPage!=='kiralama') renderCurrentPage();
   }catch(e){
     console.error('kiralamaDuzenleKaydet hatası:', e);
     hataEl.textContent='Kaydedilirken hata oluştu: '+(e.message||'');
@@ -14983,8 +14984,8 @@ function ykTeslimFotoDurumuGuncelle(){
   alan.textContent=sozTeslimFotoSayisi(rec)+' teslim fotoğrafı · Ek-1 için önce fotoğrafı kaydedin.';
 }
 async function ykTeslimEt(){
-  const r = rentals.find(x=>x.id===(ykSihirbazState&&ykSihirbazState.rentalId)); if(!r) return;
-  const v = vehicles.find(x=>x.id===r.vehicleId); if(!v) return;
+  const r = rentals.find(x=>x.id===(ykSihirbazState&&ykSihirbazState.rentalId)); if(!r){ showToast('Kiralama kaydı bulunamadı; teslim yapılamadı. Pencereyi kapatıp Kiralamalar sayfasından tekrar açın.', true); return; }
+  const v = vehicles.find(x=>x.id===r.vehicleId); if(!v){ showToast('Kiralamaya bağlı araç bulunamadı; teslim yapılamadı.', true); return; }
   if(r.durum!=='sozlesmeHazir'){ showToast('Kiralama durumu değişmiş; teslim işlemi tekrarlanmadı.', true); return; }
   const sozRec=sozlesmeler.find(item=>item.id===r.sozlesmeId);
   if(!sozRec?.data){ showToast('Sözleşme kaydı bulunamadı. Teslimden önce Sözleşmeler listesini kontrol edin.',true); return; }
@@ -15750,6 +15751,7 @@ function tkPdfAc(rentalId){
     persistRentals();
   }
   const firmaAdi = 'PEKDOĞRU OTOMOTİV TURİZM TAŞIMACILIK NAKLİYE HAYVANCILIK TİCARET LİMİTED ŞİRKETİ';
+  const logoSrc = (typeof SIRKET_LOGOS!=='undefined' && SIRKET_LOGOS['PEKDOĞRU GRUP']) || '';
   const firmaAdres = localStorage.getItem('filoPaneli_firmaAdres')||'Ferhuniye Mah. Sultanşah Cad. No:24B Selçuklu / KONYA';
   const firmaTel = localStorage.getItem('filoPaneli_firmaTelefon')||'';
   const firmaEposta = localStorage.getItem('filoPaneli_firmaEposta')||'';
