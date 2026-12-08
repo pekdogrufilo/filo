@@ -14983,15 +14983,42 @@ function ykTeslimFotoDurumuGuncelle(){
   const rec=sozlesmeler.find(item=>item.id===r?.sozlesmeId);
   alan.textContent=sozTeslimFotoSayisi(rec)+' teslim fotoğrafı · Ek-1 için önce fotoğrafı kaydedin.';
 }
+// v.388: "Teslim Et'e basınca hiçbir şey olmuyor" — her sessiz çıkış artık hem uyarı hem de düğmenin
+// hemen üstünde kalıcı bir durum satırı gösteriyor; beklenmeyen hata da yakalanıp yazılıyor.
 async function ykTeslimEt(){
-  const r = rentals.find(x=>x.id===(ykSihirbazState&&ykSihirbazState.rentalId)); if(!r){ showToast('Kiralama kaydı bulunamadı; teslim yapılamadı. Pencereyi kapatıp Kiralamalar sayfasından tekrar açın.', true); return; }
-  const v = vehicles.find(x=>x.id===r.vehicleId); if(!v){ showToast('Kiralamaya bağlı araç bulunamadı; teslim yapılamadı.', true); return; }
-  if(r.durum!=='sozlesmeHazir'){ showToast('Kiralama durumu değişmiş; teslim işlemi tekrarlanmadı.', true); return; }
+  try{
+    await ykTeslimEtIc();
+  }catch(e){
+    console.error('ykTeslimEt hatası:', e);
+    ykTeslimDurumYaz('Teslim sırasında hata oluştu: '+((e&&e.message)||e)+' — teslim tamamlanmadı.', true);
+  }
+}
+async function ykTeslimEtIc(){
+  ykTeslimDurumYaz('Teslim işlemi başladı…', false);
+  const r = rentals.find(x=>x.id===(ykSihirbazState&&ykSihirbazState.rentalId)); if(!r){ ykTeslimDurumYaz('Kiralama kaydı bulunamadı; teslim yapılamadı. Pencereyi kapatıp Kiralamalar sayfasından tekrar açın.', true); return; }
+  const v = vehicles.find(x=>x.id===r.vehicleId); if(!v){ ykTeslimDurumYaz('Kiralamaya bağlı araç bulunamadı; teslim yapılamadı.', true); return; }
+  if(r.durum!=='sozlesmeHazir'){ ykTeslimDurumYaz('Kiralama durumu değişmiş; teslim işlemi tekrarlanmadı. Araç Yönetimi\'nde aracın durumunu kontrol edin.', true); return; }
   const sozRec=sozlesmeler.find(item=>item.id===r.sozlesmeId);
-  if(!sozRec?.data){ showToast('Sözleşme kaydı bulunamadı. Teslimden önce Sözleşmeler listesini kontrol edin.',true); return; }
-  if(!sozTeslimFotoSayisi(sozRec) && !confirm('Teslim fotoğrafı eklenmemiş. Fotoğrafsız teslim etmek istiyor musunuz?')) return;
+  if(!sozRec?.data){ ykTeslimDurumYaz('Sözleşme kaydı bulunamadı. Teslimden önce Sözleşmeler listesini kontrol edin.',true); return; }
+  if(!sozTeslimFotoSayisi(sozRec)){
+    const onayBas = Date.now();
+    if(!confirm('Teslim fotoğrafı eklenmemiş. Fotoğrafsız teslim etmek istiyor musunuz?')){
+      // Onay penceresi tarayıcı/WebView tarafından engellenirse confirm() anında false döner (insan bu kadar hızlı basamaz).
+      const engellendi = (Date.now()-onayBas) < 120;
+      if(engellendi && (Date.now()-__ykFotosuzIstek) < 20000){
+        // 20 sn içinde ikinci kez basıldı: fotoğrafsız teslim onaylanmış sayılır.
+      } else if(engellendi){
+        __ykFotosuzIstek = Date.now();
+        ykTeslimDurumYaz('Bu cihaz onay penceresini göstermiyor. Fotoğrafsız teslim için 20 saniye içinde "Teslim Et"e TEKRAR basın; ya da önce teslim fotoğrafı ekleyin.', true);
+        return;
+      } else {
+        ykTeslimDurumYaz('Teslim iptal edildi: teslim fotoğrafı eklenmemiş.', true);
+        return;
+      }
+    }
+  }
   const kiralamaModali = document.getElementById('ykModal');
-  if(!await sozTaslaklari.baslat(kiralamaModali)) return;
+  if(!await sozTaslaklari.baslat(kiralamaModali)){ ykTeslimDurumYaz('Teslim başlatılamadı (taslak koruması). Yukarıdaki uyarıyı okuyun; gerekirse pencereyi kapatıp Kiralamalar sayfasındaki sarı "Teslim Et" kutusundan yeniden açın.', true); return; }
   const teslimKm = Number(document.getElementById('ykTeslimKm')?.value)||v.teslimKm||0;
   const yakit = document.getElementById('ykTeslimYakit')?.value||'Dolu';
   const kontrolListesi = kontrolListesiOku('ykChk');
@@ -15020,12 +15047,12 @@ async function ykTeslimEt(){
     // ("teslim tutanağında dolu yazmış" — geçmiş kayıtları da gerçek yakıtla tutulmalı).
     kiraGecmisi: [...(v.kiraGecmisi||[]), {bas:r.baslangic, bitis:r.bitis, yer:kiraci, teslimKm: teslimKm||v.teslimKm||0, iadeKm:0, yakit: yakit||'', hasar:'', not: r.ekHizmetler||''}],
   };
-  if(!await persist()) return;
+  if(!await persist()){ ykTeslimDurumYaz('Araç kaydı kaydedilemedi (bağlantı/depolama). Teslim tamamlanmadı; interneti kontrol edip tekrar deneyin. (Sayfayı yenileyince araç eski durumuna döner.)', true); return; }
   render();
   if(window.__currentPage && window.__currentPage!=='arac-yonetimi') renderCurrentPage();
   r.durum = 'teslimEdildi';
   r.teslimKontrol = { tarih: todayISO(), km: teslimKm||null, yakitSeviyesi: yakit, kontrolListesi, fotograflar: [] };
-  if(!await persistRentals()) return;
+  if(!await persistRentals()){ ykTeslimDurumYaz('Kiralama kaydı kaydedilemedi. Teslim tamamlanmadı; Kiralamalar listesini kontrol edin.', true); return; }
   const sozData=sozRec.data;
   ykSihirbazState.sozData=sozData;
   sozData.yakit=yakit;
@@ -15033,7 +15060,7 @@ async function ykTeslimEt(){
   if(Array.isArray(sozData.araclar)){
     sozData.araclar.forEach(arac=>{ arac.teslimKm=teslimKm ? teslimKm.toLocaleString('tr-TR') : (arac.teslimKm||'—'); });
   }
-  if(!await persistSozlesmeler()) return;
+  if(!await persistSozlesmeler()){ ykTeslimDurumYaz('Sözleşme kaydı güncellenemedi. Teslim tamamlanmadı; Sözleşmeler listesini kontrol edin.', true); return; }
   await sozTaslaklari.tamamla(kiralamaModali, {sozlesmeId:r.sozlesmeId, rentalIds:[r.id], customerId:r.customerId});
   logActivity('edit', `Araç teslim edildi (adım adım akış): <b>${esc(v.plaka)}</b> · ${esc(kiraci)}`);
   showToast(v.plaka+' teslim edildi, durum "Kirada" olarak güncellendi.');
@@ -15046,6 +15073,29 @@ async function ykTeslimEt(){
   document.getElementById('ykModal')?.remove();
   renderKiralamaPage();
 }
+
+var __ykFotosuzIstek = 0;
+function ykTeslimDurumYaz(metin, hata){
+  try{
+    if(hata && typeof showToast==='function') showToast(metin, true);
+    if(typeof document==='undefined' || !document.getElementById) return;
+    const modal = document.getElementById('ykModal');
+    if(!modal || !modal.querySelector || !document.createElement) return;
+    let el = document.getElementById('ykTeslimDurum');
+    if(!el){
+      el = document.createElement('div');
+      el.id = 'ykTeslimDurum';
+      el.setAttribute('role','status');
+      const dugme = modal.querySelector('button[onclick="ykTeslimEt()"]');
+      if(dugme && dugme.parentNode) dugme.parentNode.insertBefore(el, dugme);
+      else { const bas = modal.querySelector('.iade-head'); if(bas && bas.after) bas.after(el); else return; }
+    }
+    el.style.cssText = 'margin:10px 0;padding:12px 14px;border-radius:10px;font-size:13.5px;font-weight:600;line-height:1.45;border:1.5px solid '+(hata?'#D54C45':'#36A168')+';background:'+(hata?'rgba(213,76,69,.12)':'rgba(54,161,104,.12)')+';color:'+(hata?'#B3261E':'#1B6E3C')+';';
+    el.textContent = metin;
+    if(el.scrollIntoView) el.scrollIntoView({block:'nearest'});
+  }catch(e){ /* durum satırı kozmetik; teslim akışını asla bozmasın */ }
+}
+
 
 function renderKiralamaPage(){
   const page = document.getElementById('page-kiralama');
