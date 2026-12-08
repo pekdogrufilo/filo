@@ -25542,3 +25542,25 @@ window.filoTabloGoster = function(){
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', butonEkle);
   else butonEkle();
 })();
+
+// v.389: Bazı tarayıcılar/uygulama içi görüntüleyiciler (ör. WhatsApp, Instagram, bazı iPad kiosk modları) confirm()
+// penceresini hiç göstermeden anında "false" döndürür; kodda 39 yerde "onay verilmediyse sessizce çık" mantığı
+// olduğu için düğmeler "hiçbir şey yapmıyor" gibi görünüyordu. İnsan 120 ms'den hızlı "İptal"e basamaz:
+// bu kadar hızlı gelen false, pencerenin engellendiğini gösterir — kullanıcıya nedenini söyleriz.
+// (Onay sonucunu DEĞİŞTİRMEZ; sadece açıklayıcı uyarı ekler, silme gibi işlemler yine güvenli tarafta kalır.)
+(function(){
+  try{
+    if(typeof window==='undefined' || typeof window.confirm!=='function' || window.confirm.__filoSarmal) return;
+    const yerel = window.confirm;
+    const sarmal = function(mesaj){
+      const t0 = Date.now(); let sonuc;
+      try{ sonuc = yerel.call(window, mesaj); }catch(e){ sonuc = false; }
+      if(sonuc===false && (Date.now()-t0)<120 && typeof showToast==='function'){
+        try{ showToast('Bu tarayıcı onay penceresini göstermiyor, bu yüzden işlem onaylanmadı. Paneli Safari/Chrome ile doğrudan açın (WhatsApp vb. uygulama içinden değil).', true); }catch(e){}
+      }
+      return sonuc;
+    };
+    sarmal.__filoSarmal = true;
+    window.confirm = sarmal;
+  }catch(e){}
+})();
