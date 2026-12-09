@@ -15018,6 +15018,7 @@ async function ykTeslimEtIc(){
     }
   }
   const kiralamaModali = document.getElementById('ykModal');
+  ykTeslimDurumYaz('Taslak koruması hazırlanıyor…', false);
   if(!await sozTaslaklari.baslat(kiralamaModali)){ ykTeslimDurumYaz('Teslim başlatılamadı (taslak koruması). Yukarıdaki uyarıyı okuyun; gerekirse pencereyi kapatıp Kiralamalar sayfasındaki sarı "Teslim Et" kutusundan yeniden açın.', true); return; }
   const teslimKm = Number(document.getElementById('ykTeslimKm')?.value)||v.teslimKm||0;
   const yakit = document.getElementById('ykTeslimYakit')?.value||'Dolu';
@@ -15047,11 +15048,13 @@ async function ykTeslimEtIc(){
     // ("teslim tutanağında dolu yazmış" — geçmiş kayıtları da gerçek yakıtla tutulmalı).
     kiraGecmisi: [...(v.kiraGecmisi||[]), {bas:r.baslangic, bitis:r.bitis, yer:kiraci, teslimKm: teslimKm||v.teslimKm||0, iadeKm:0, yakit: yakit||'', hasar:'', not: r.ekHizmetler||''}],
   };
+  ykTeslimDurumYaz('1/3 Araç kaydı kaydediliyor… (bu adımda uzun beklerseniz internet/Firebase bağlantısını kontrol edin)', false);
   if(!await persist()){ ykTeslimDurumYaz('Araç kaydı kaydedilemedi (bağlantı/depolama). Teslim tamamlanmadı; interneti kontrol edip tekrar deneyin. (Sayfayı yenileyince araç eski durumuna döner.)', true); return; }
   render();
   if(window.__currentPage && window.__currentPage!=='arac-yonetimi') renderCurrentPage();
   r.durum = 'teslimEdildi';
   r.teslimKontrol = { tarih: todayISO(), km: teslimKm||null, yakitSeviyesi: yakit, kontrolListesi, fotograflar: [] };
+  ykTeslimDurumYaz('2/3 Kiralama kaydı kaydediliyor…', false);
   if(!await persistRentals()){ ykTeslimDurumYaz('Kiralama kaydı kaydedilemedi. Teslim tamamlanmadı; Kiralamalar listesini kontrol edin.', true); return; }
   const sozData=sozRec.data;
   ykSihirbazState.sozData=sozData;
@@ -15060,6 +15063,7 @@ async function ykTeslimEtIc(){
   if(Array.isArray(sozData.araclar)){
     sozData.araclar.forEach(arac=>{ arac.teslimKm=teslimKm ? teslimKm.toLocaleString('tr-TR') : (arac.teslimKm||'—'); });
   }
+  ykTeslimDurumYaz('3/3 Sözleşme kaydı güncelleniyor…', false);
   if(!await persistSozlesmeler()){ ykTeslimDurumYaz('Sözleşme kaydı güncellenemedi. Teslim tamamlanmadı; Sözleşmeler listesini kontrol edin.', true); return; }
   await sozTaslaklari.tamamla(kiralamaModali, {sozlesmeId:r.sozlesmeId, rentalIds:[r.id], customerId:r.customerId});
   logActivity('edit', `Araç teslim edildi (adım adım akış): <b>${esc(v.plaka)}</b> · ${esc(kiraci)}`);
@@ -15075,6 +15079,22 @@ async function ykTeslimEtIc(){
 }
 
 var __ykFotosuzIstek = 0;
+function ykTeslimTaniMetni(){
+  try{
+    const r = rentals.find(x=>x.id===(ykSihirbazState&&ykSihirbazState.rentalId));
+    const v = r ? vehicles.find(x=>x.id===r.vehicleId) : null;
+    const soz = r ? sozlesmeler.find(x=>x.id===r.sozlesmeId) : null;
+    const m = document.getElementById('ykModal'); const t = m && m.__sozTaslak;
+    return [
+      'kiralama:'+(r ? r.durum : 'YOK'),
+      'araç:'+(v ? v.plaka+'/'+v.durum : 'YOK'),
+      'sözleşme:'+(soz ? (soz.data ? 'var' : 'VERİ YOK') : 'YOK'),
+      'foto:'+(soz ? sozTeslimFotoSayisi(soz) : '-'),
+      'taslak:'+(t ? ((t.kimlik?'kimlikli':'kimliksiz')+(t.islem?',işlem-açık':'')+(t.gecis?',geçiş':'')) : 'yok'),
+      'sürüm:391'
+    ].join(' · ');
+  }catch(e){ return 'tanı okunamadı ('+((e&&e.message)||e)+')'; }
+}
 function ykTeslimDurumYaz(metin, hata){
   try{
     if(hata && typeof showToast==='function') showToast(metin, true);
@@ -15092,6 +15112,10 @@ function ykTeslimDurumYaz(metin, hata){
     }
     el.style.cssText = 'margin:10px 0;padding:12px 14px;border-radius:10px;font-size:13.5px;font-weight:600;line-height:1.45;border:1.5px solid '+(hata?'#D54C45':'#36A168')+';background:'+(hata?'rgba(213,76,69,.12)':'rgba(54,161,104,.12)')+';color:'+(hata?'#B3261E':'#1B6E3C')+';';
     el.textContent = metin;
+    const tani = document.createElement('div');
+    tani.style.cssText = 'margin-top:6px;font-size:11px;font-weight:500;opacity:.85;font-family:monospace;word-break:break-word;';
+    tani.textContent = 'Tanı: ' + ykTeslimTaniMetni();
+    el.appendChild(tani);
     if(el.scrollIntoView) el.scrollIntoView({block:'nearest'});
   }catch(e){ /* durum satırı kozmetik; teslim akışını asla bozmasın */ }
 }
