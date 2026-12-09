@@ -3649,3 +3649,11 @@
 /* v.386: Uyarı/hata mesajları (toast) açık pencerelerin (.iade-modal z-index:400, taslak listesi 420) ARKASINDA kalıyordu;
    kiralama/teslim pencerelerindeki tüm hata mesajları görünmüyordu. */
 .toast{z-index:9999 !important;}
+
+/* v.390: "Teslim Et / Kiraya Ver butonuna basıyorum, işlem yapmıyor" (iPad) —
+   Sağ altta sabit duran #filoKaydetBtn (z-index:900) ve #filoOtkRozet (899), açık pencerelerin
+   (.iade-modal z-index:400, .vehicle-quick-modal 300) ÜSTÜNDE kalıyordu. Onları pencere açıkken gizleyen kural
+   sadece ekran <=900px'te ve ancak tarayıcı :has() destekliyorsa çalışıyordu: >900px (iPad yatay) ya da eski iPadOS'ta
+   pencerenin sağ alttaki asıl düğmesinin (Teslim Et / Kiraya Ver / Kaydet) TAM ÜSTÜNE biniyor, dokunuş pencere
+   yerine arkadaki "Kaydet" düğmesine gidiyordu. Artık hepsi pencerelerin ALTINDA; her genişlikte ve her tarayıcıda geçerli. */
+#filoKaydetBtn, #filoOtkRozet{ z-index:250 !important; }
