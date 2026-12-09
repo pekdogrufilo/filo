@@ -3011,6 +3011,12 @@ function render(){
 function guncelKiraciAdi(v){
   return v && v.durum!=='Müsait' ? String(v.kiraciAdi||v.yer||'').trim() : '';
 }
+// v.392: aktif kiralamaya ait alanlar (kiracı telefonu, kira bitişi, teslim km vb.) yalnızca araç "Müsait" DEĞİLSE
+// dışa aktarılır; Müsait araçta bu alanlar önceki kiralamadan kalmış olabilir.
+function yedekKiraBilgisi(v, deger){
+  if(!v || v.durum==='Müsait') return '';
+  return deger==null ? '' : deger;
+}
 function esc(s){const d=document.createElement('div');d.textContent=s==null?'':s;return d.innerHTML;}
 
 // v.168: Arama kutularında her tuş vuruşunda tüm listeyi yeniden çizmek (özellikle
@@ -4017,14 +4023,17 @@ function exportExcel(){
     'Şoför': v.sofor || '',
     'Çalıştığı Yer': v.yer || '',
     // v.312: Araç kartlarında görünen kiracı bilgileri yedekte eksikti — artık dışa aktarılıyor.
-    'Kiracı': v.kiraciAdi || v.yer || '',
-    'Kiracı Telefon': v.kiraciTel || '',
-    'Kiracı TC/Vergi No': v.kiraciVergi || '',
-    'Kiracı Ehliyet No': v.kiraciEhliyet || '',
-    'Kiracı Adres': v.kiraciAdres || '',
+    // v.392: "Müsait" araçta eski kiracının bilgileri (ad/telefon/vergi no/ehliyet/adres, kira bitişi, teslim ve km
+    // bilgileri) Excel'e hâlâ çıkıyordu — iade akışı bunları temizlemeden önce iade alınan ya da durumu elle
+    // "Müsait"e çevrilen araçlarda kayıtta kalmış olabiliyor. Yedekte artık aktif kiralaması olmayan (Müsait) araçta boş.
+    'Kiracı': guncelKiraciAdi(v),
+    'Kiracı Telefon': yedekKiraBilgisi(v, v.kiraciTel),
+    'Kiracı TC/Vergi No': yedekKiraBilgisi(v, v.kiraciVergi),
+    'Kiracı Ehliyet No': yedekKiraBilgisi(v, v.kiraciEhliyet),
+    'Kiracı Adres': yedekKiraBilgisi(v, v.kiraciAdres),
     'Durum': v.durum || '',
     'Aylık Kira (TL)': efektifAylikKira(v),
-    'Kira Bitiş Tarihi': v.kiraBitis || '',
+    'Kira Bitiş Tarihi': yedekKiraBilgisi(v, v.kiraBitis),
     'Sözleşme Bitiş Tarihi': v.sozlesmeBitis || '',
     'Kasko Kodu': v.kaskoKodu || '',
     'Kasko Değeri (TL)': v.kaskoDegeri || '',
@@ -4039,10 +4048,10 @@ function exportExcel(){
     'Kasko Poliçe No': v.kaskoNo || '',
     'Muayene Randevusu': v.muayeneRandevu ? 'Evet' : 'Hayır',
     'Kiralama Türü': v.kiralamaTuru || '',
-    'Teslim Tarihi': v.teslimTarih || '',
-    'Teslim KM': v.teslimKm || '',
-    'KM Limiti (km/ay)': v.kmLimiti || '',
-    'KM Aşım Ücreti (TL/km)': v.kmAsimFiyat || '',
+    'Teslim Tarihi': yedekKiraBilgisi(v, v.teslimTarih),
+    'Teslim KM': yedekKiraBilgisi(v, v.teslimKm),
+    'KM Limiti (km/ay)': yedekKiraBilgisi(v, v.kmLimiti),
+    'KM Aşım Ücreti (TL/km)': yedekKiraBilgisi(v, v.kmAsimFiyat),
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   ws['!cols'] = [{wch:12},{wch:14},{wch:14},{wch:16},{wch:16},{wch:10},{wch:18},{wch:18},{wch:24},{wch:24},{wch:14},{wch:16},{wch:14},{wch:36},{wch:10},{wch:15},{wch:16},{wch:16},{wch:14},{wch:14},{wch:14},{wch:18},{wch:18},{wch:18},{wch:22},{wch:20},{wch:18},{wch:16},{wch:12},{wch:12},{wch:10},{wch:12},{wch:14}];
@@ -7018,7 +7027,7 @@ function openVehicleDetail(id){
             </div>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:12px 16px;">
-            <div><div style="font-size:10px;color:var(--steel-300);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px;">Kiracı</div><div style="font-size:13px;font-weight:600;color:var(--paper);">${esc(v.kiraciAdi||v.yer||'—')}</div></div>
+            <div><div style="font-size:10px;color:var(--steel-300);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px;">Kiracı</div><div style="font-size:13px;font-weight:600;color:var(--paper);">${esc(guncelKiraciAdi(v)||'—')}</div></div>
             <div><div style="font-size:10px;color:var(--steel-300);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px;">Sözleşme Bitiş</div><div style="font-size:13px;font-weight:600;color:var(--paper);">${(v.sozlesmeBitis||v.kiraBitis)?fmtTarih(v.sozlesmeBitis||v.kiraBitis):'—'}</div></div>
             <div><div style="font-size:10px;color:var(--steel-300);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px;">Teslim Tarihi</div><div style="font-size:13px;font-weight:600;color:${v.teslimTarih?'var(--paper)':'#E8A132'};">${v.teslimTarih?fmtTarih(v.teslimTarih):'girilmemiş'}</div></div>
             <div><div style="font-size:10px;color:var(--steel-300);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px;">Teslim Km</div><div style="font-size:13px;font-weight:600;color:var(--paper);">${v.teslimKm?Number(v.teslimKm).toLocaleString('tr-TR')+' km':'—'}</div></div>
@@ -11328,7 +11337,7 @@ function renderDashboard(){
   const satildi = vehicles.filter(v=>v.durum==='Satıldı').length;
   const urgent = urgentList();
   const pct = (n)=> total? Math.round(n/total*100) : 0;
-  const aktifMusteri = new Set(vehicles.filter(v=>v.kiraciAdi).map(v=>v.kiraciAdi)).size;
+  const aktifMusteri = new Set(vehicles.filter(v=>v.durum!=='Müsait' && v.kiraciAdi).map(v=>v.kiraciAdi)).size;
   const hasarSayisi = vehicles.reduce((s,v)=>s+((v.hasarlar&&v.hasarlar.length)||0),0);
   const yakindaBitecekPlakalar = new Set(urgent.filter(u=>u.dl<=30).map(u=>u.plaka));
   const bugunTarihi = new Date().toLocaleDateString('tr-TR',{weekday:'long', day:'numeric', month:'long', year:'numeric'});
@@ -11748,7 +11757,7 @@ function renderFinansalAnalizPage(){
   const pct = (n)=> total? Math.round(n/total*100) : 0;
   const series = computeMonthlyExpenseSeries();
   const yakindaBitecekPlakalar = new Set(urgent.filter(u=>u.dl<=30).map(u=>u.plaka));
-  const aktifMusteri = new Set(vehicles.filter(v=>v.kiraciAdi).map(v=>v.kiraciAdi)).size;
+  const aktifMusteri = new Set(vehicles.filter(v=>v.durum!=='Müsait' && v.kiraciAdi).map(v=>v.kiraciAdi)).size;
 
   const page = document.getElementById('page-finansal-analiz');
   // v.215: "Filo Sağlık Skoru" kartı burada (Finans) VE Raporlar sayfasında birebir aynı
@@ -15091,7 +15100,7 @@ function ykTeslimTaniMetni(){
       'sözleşme:'+(soz ? (soz.data ? 'var' : 'VERİ YOK') : 'YOK'),
       'foto:'+(soz ? sozTeslimFotoSayisi(soz) : '-'),
       'taslak:'+(t ? ((t.kimlik?'kimlikli':'kimliksiz')+(t.islem?',işlem-açık':'')+(t.gecis?',geçiş':'')) : 'yok'),
-      'sürüm:391'
+      'sürüm:392'
     ].join(' · ');
   }catch(e){ return 'tanı okunamadı ('+((e&&e.message)||e)+')'; }
 }
@@ -25331,10 +25340,10 @@ function otomatikYedekWorkbookOlustur(){
     'Plaka': v.plaka || '', 'Marka': v.marka || '', 'Model': v.model || '',
     'Bağlı Şirket': v.sirket || '', 'Şoför': v.sofor || '', 'Çalıştığı Yer': v.yer || '',
     // v.312: kiracı bilgileri yedeğe eklendi (manuel Excel'e Aktar ile tutarlı).
-    'Kiracı': v.kiraciAdi || v.yer || '', 'Kiracı Telefon': v.kiraciTel || '',
-    'Kiracı TC/Vergi No': v.kiraciVergi || '', 'Kiracı Ehliyet No': v.kiraciEhliyet || '',
-    'Kiracı Adres': v.kiraciAdres || '',
-    'Durum': v.durum || '', 'Aylık Kira (TL)': efektifAylikKira(v), 'Kira Bitiş Tarihi': v.kiraBitis || '',
+    'Kiracı': guncelKiraciAdi(v), 'Kiracı Telefon': yedekKiraBilgisi(v, v.kiraciTel),
+    'Kiracı TC/Vergi No': yedekKiraBilgisi(v, v.kiraciVergi), 'Kiracı Ehliyet No': yedekKiraBilgisi(v, v.kiraciEhliyet),
+    'Kiracı Adres': yedekKiraBilgisi(v, v.kiraciAdres),
+    'Durum': v.durum || '', 'Aylık Kira (TL)': efektifAylikKira(v), 'Kira Bitiş Tarihi': yedekKiraBilgisi(v, v.kiraBitis),
     'Sözleşme Bitiş Tarihi': v.sozlesmeBitis || '',
     'Muayene Tarihi': v.muayeneTarihi || '', 'Sigorta Tarihi': v.sigortaTarihi || '', 'Kasko Bitiş Tarihi': v.kaskoBitis || '',
   }));
