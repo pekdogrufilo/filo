@@ -4021,7 +4021,7 @@ function exportExcel(){
     'Model Yılı': v.modelYili || '',
     'Bağlı Şirket': v.sirket || '',
     'Şoför': v.sofor || '',
-    'Çalıştığı Yer': v.yer || '',
+    'Çalıştığı Yer': yedekKiraBilgisi(v, v.yer),   // v.393: Müsait araçın çalıştığı yer yoktur
     // v.312: Araç kartlarında görünen kiracı bilgileri yedekte eksikti — artık dışa aktarılıyor.
     // v.392: "Müsait" araçta eski kiracının bilgileri (ad/telefon/vergi no/ehliyet/adres, kira bitişi, teslim ve km
     // bilgileri) Excel'e hâlâ çıkıyordu — iade akışı bunları temizlemeden önce iade alınan ya da durumu elle
@@ -15100,7 +15100,7 @@ function ykTeslimTaniMetni(){
       'sözleşme:'+(soz ? (soz.data ? 'var' : 'VERİ YOK') : 'YOK'),
       'foto:'+(soz ? sozTeslimFotoSayisi(soz) : '-'),
       'taslak:'+(t ? ((t.kimlik?'kimlikli':'kimliksiz')+(t.islem?',işlem-açık':'')+(t.gecis?',geçiş':'')) : 'yok'),
-      'sürüm:392'
+      'sürüm:393'
     ].join(' · ');
   }catch(e){ return 'tanı okunamadı ('+((e&&e.message)||e)+')'; }
 }
@@ -25338,7 +25338,7 @@ function emailjsYukle(){
 function otomatikYedekWorkbookOlustur(){
   const rows = vehicles.map(v=>({
     'Plaka': v.plaka || '', 'Marka': v.marka || '', 'Model': v.model || '',
-    'Bağlı Şirket': v.sirket || '', 'Şoför': v.sofor || '', 'Çalıştığı Yer': v.yer || '',
+    'Bağlı Şirket': v.sirket || '', 'Şoför': v.sofor || '', 'Çalıştığı Yer': yedekKiraBilgisi(v, v.yer),
     // v.312: kiracı bilgileri yedeğe eklendi (manuel Excel'e Aktar ile tutarlı).
     'Kiracı': guncelKiraciAdi(v), 'Kiracı Telefon': yedekKiraBilgisi(v, v.kiraciTel),
     'Kiracı TC/Vergi No': yedekKiraBilgisi(v, v.kiraciVergi), 'Kiracı Ehliyet No': yedekKiraBilgisi(v, v.kiraciEhliyet),
