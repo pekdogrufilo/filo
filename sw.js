@@ -1,9 +1,9 @@
 /* PEKDOĞRU Filo Paneli — Service Worker v.332 */
-const CACHE_NAME = 'filo-panel-v393';
+const CACHE_NAME = 'filo-panel-v395';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './app.min.js?v=393',
+  './app.min.js?v=395',
   './style.css?v=390',
   './inter.ttf',
   './login-filo2.jpg',
