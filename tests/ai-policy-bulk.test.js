@@ -172,5 +172,65 @@ async function select(context,files) {
     assert.equal(group.durum,'iptal');
     assert.equal(writes.length,0);
   }
+  {
+    const analyses = {'data:yeni.pdf':[{plaka:'42 AAA 101',belgeTuru:'sigorta',tarih:'2027-01-01'}], 'data:iki.pdf':[{plaka:'42 BBB 102',belgeTuru:'kasko'}]};
+    const {context,vehicles,documents,data} = fixture({analyses});
+    vehicles[0].policeAdi='eski.pdf';
+    data.set('vehicles',JSON.stringify(vehicles));
+    data.set('police_v1','data:eski.pdf');
+    documents.push({id:'old',ilgiliTip:'arac',ilgiliId:'v1',tur:'Sigorta',dosyaRef:'eski-ref',versiyon:1,aktif:true});
+    data.set('documents',JSON.stringify(documents));
+    data.set('eski-ref','data:eski.pdf');
+    const [id,group] = await select(context,['yeni.pdf','iki.pdf']);
+    context.aiPoliceYenileSec(id,0,true);
+    await context.aiPoliceGrubunuKaydet(id);
+    assert.match(group.satirlar[0].durum,/Yenilendi; eski poliçe geçmişte korundu/);
+    assert.equal(data.get('police_v1'),'data:yeni.pdf');
+    assert.equal(vehicles[0].sigortaTarihi,'2027-01-01');
+    const saved=JSON.parse(data.get('documents'));
+    assert.equal(saved.find(item=>item.id==='old').aktif,false);
+    const backup=saved.find(item=>item.ilgiliId==='v1' && item.aktif===false && item.id!=='old');
+    assert.ok(backup);
+    assert.equal(data.get(backup.dosyaRef),'data:eski.pdf');
+    assert.equal(saved.filter(item=>item.ilgiliId==='v1' && item.aktif===true).length,1);
+  }
+  for(const newDate of ['2025-12-31','2026-01-01','','2027-02-30']){
+    const analyses = {'data:yeni.pdf':[{plaka:'42 AAA 101',belgeTuru:'sigorta',tarih:newDate}], 'data:iki.pdf':[{plaka:'42 BBB 102',belgeTuru:'kasko'}]};
+    const {context,vehicles,data,writes} = fixture({analyses});
+    vehicles[0].policeAdi='eski.pdf';
+    data.set('vehicles',JSON.stringify(vehicles));
+    data.set('police_v1','data:eski.pdf');
+    const [id,group] = await select(context,['yeni.pdf','iki.pdf']);
+    context.aiPoliceYenileSec(id,0,true);
+    await context.aiPoliceGrubunuKaydet(id);
+    assert.match(group.satirlar[0].durum,/tarih/);
+    assert.equal(data.get('police_v1'),'data:eski.pdf');
+    assert.ok(!writes.includes('police_v1'));
+  }
+  {
+    const analyses = {'data:yeni.pdf':[{plaka:'42 AAA 101',belgeTuru:'sigorta',tarih:'2027-01-01'}], 'data:iki.pdf':[{plaka:'42 BBB 102',belgeTuru:'kasko'}]};
+    const {context,vehicles,data,writes} = fixture({analyses,failDocuments:true});
+    vehicles[0].policeAdi='eski.pdf';
+    data.set('vehicles',JSON.stringify(vehicles));
+    data.set('police_v1','data:eski.pdf');
+    const [id,group] = await select(context,['yeni.pdf','iki.pdf']);
+    context.aiPoliceYenileSec(id,0,true);
+    await context.aiPoliceGrubunuKaydet(id);
+    assert.match(group.satirlar[0].durum,/Eski poliçenin geçmiş kaydı doğrulanamadı/);
+    assert.equal(data.get('police_v1'),'data:eski.pdf');
+    assert.ok(!writes.includes('police_v1'));
+    assert.match(group.satirlar[1].durum,/İşlenmedi/);
+  }
+  {
+    const analyses = {'data:yeni.pdf':[{plaka:'42 AAA 101',belgeTuru:'sigorta',tarih:'2027-01-01'}], 'data:iki.pdf':[{plaka:'42 BBB 102',belgeTuru:'kasko'}]};
+    const {context,vehicles,data,writes} = fixture({analyses});
+    vehicles[0].policeAdi='eski.pdf';
+    data.set('vehicles',JSON.stringify(vehicles));
+    const [id,group] = await select(context,['yeni.pdf','iki.pdf']);
+    context.aiPoliceYenileSec(id,0,true);
+    await context.aiPoliceGrubunuKaydet(id);
+    assert.match(group.satirlar[0].durum,/eski poliçe dosyası okunamıyor/);
+    assert.ok(!writes.includes('police_v1'));
+  }
   console.log('AI bulk policy checks passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

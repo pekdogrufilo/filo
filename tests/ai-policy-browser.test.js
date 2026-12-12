@@ -12,9 +12,9 @@ const script = source.slice(start,end);
 const directory = fs.mkdtempSync(path.join(os.tmpdir(),'filo-ai-policy-'));
 const htmlPath = path.join(directory,'test.html');
 const html = `<!doctype html><html><body><input id="aiBelgeInput" type="file" multiple onchange="aiBelgeDosyalariSec(Array.from(this.files));this.value='';"><div id="chat"></div><pre id="result">RUNNING</pre><script>
-const vehicles=[{id:'v1',plaka:'42 AAA 101'},{id:'v2',plaka:'42 BBB 102'}], documents=[], aiMessages=[];
+const vehicles=[{id:'v1',plaka:'42 AAA 101',policeAdi:'old.pdf',sigortaTarihi:'2026-01-01'},{id:'v2',plaka:'42 BBB 102'}], documents=[{id:'old',ilgiliTip:'arac',ilgiliId:'v1',tur:'Sigorta',dosyaRef:'old_ref',versiyon:1,aktif:true}], aiMessages=[];
 const OTO_BELGE_TURLERI={sigorta:{prefix:'police_',adiF:'policeAdi',tipF:'policeTip',tarihF:'sigortaTarihi'},kasko:{prefix:'kasko_',adiF:'kaskoBelgeAdi',tipF:'kaskoBelgeTip',tarihF:'kaskoBitis'}};
-const data=new Map([['vehicles',JSON.stringify(vehicles)],['documents','[]']]); let nextId=0;
+const data=new Map([['vehicles',JSON.stringify(vehicles)],['documents',JSON.stringify(documents)],['police_v1','data:old.pdf'],['old_ref','data:old.pdf']]); let nextId=0;
 function plakaNormalize(s){return String(s||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase();}
 function normalizeExtractedDate(s){return s;} function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function getGeminiKey(){return true;} function requireAdmin(){return true;} function todayISO(){return '2026-12-12';} function yeniId(){return 'doc'+(++nextId);} function showToast(s){throw new Error(s);}
@@ -22,7 +22,7 @@ function renderAiPage(){document.getElementById('chat').innerHTML=aiMessages.map
 function withStorageTimeout(p){return p;}
 const storageAPI={async get(k){if(!data.has(k))throw new Error('bulunamadı');return {value:data.get(k)};},async set(k,v){data.set(k,v);return {value:v};}};
 async function belgeVeriOku(file){return {dataUrl:'data:'+file.name,mime:'application/pdf'};}
-async function belgeAnalizEtCoklu(file){return {kayitlar:[file.dataUrl.includes('one')?{plaka:'42 AAA 101',belgeTuru:'sigorta'}:{plaka:'42 BBB 102',belgeTuru:'kasko'}]};}
+async function belgeAnalizEtCoklu(file){return {kayitlar:[file.dataUrl.includes('one')?{plaka:'42 AAA 101',belgeTuru:'sigorta',tarih:'2027-01-01'}:{plaka:'42 BBB 102',belgeTuru:'kasko'}]};}
 async function persist(){data.set('vehicles',JSON.stringify(vehicles));return true;}
 async function persistDocuments(){data.set('documents',JSON.stringify(documents));return true;}
 async function belgeDosyaSakla(label,value){const key='docver_'+(++nextId);data.set(key,value);return key;}
@@ -33,12 +33,16 @@ window.onload=async()=>{try{
  transfer.items.add(new File(['one'],'one.pdf',{type:'application/pdf'})); transfer.items.add(new File(['two'],'two.pdf',{type:'application/pdf'}));
  input.files=transfer.files; input.dispatchEvent(new Event('change'));
  await waitFor(()=>document.querySelector('#chat button'));
- if(data.has('police_v1'))throw new Error('Onaydan önce kayıt yapıldı');
+ if(data.get('police_v1')!=='data:old.pdf')throw new Error('Onaydan önce kayıt değişti');
  if(!document.getElementById('chat').textContent.includes('one.pdf')||!document.getElementById('chat').textContent.includes('two.pdf'))throw new Error('Dosyalar listelenmedi');
+ const checkbox=document.querySelector('#chat input[type=checkbox]'); if(!checkbox)throw new Error('Yenileme onayı yok');
+ document.querySelectorAll('#chat button')[1].click(); if(!checkbox.checked)throw new Error('Toplu yenileme seçilmedi');
+ if(data.get('police_v1')!=='data:old.pdf')throw new Error('Kaydetmeden önce poliçe değişti');
  document.querySelector('#chat button').click();
  await waitFor(()=>document.getElementById('chat').textContent.includes('Poliçe işlem sonuçları'));
  if(data.get('police_v1')!=='data:one.pdf'||data.get('kasko_v2')!=='data:two.pdf')throw new Error('İki kayıt da kaydedilmedi');
- if((document.getElementById('chat').textContent.match(/Kaydedildi ve geri okunarak doğrulandı/g)||[]).length!==2)throw new Error('Sonuçlar eksik');
+ if(!document.getElementById('chat').textContent.includes('Yenilendi; eski poliçe geçmişte korundu')||!document.getElementById('chat').textContent.includes('Kaydedildi ve geri okunarak doğrulandı'))throw new Error('Sonuçlar eksik');
+ const saved=JSON.parse(data.get('documents')); if(saved.find(item=>item.id==='old').aktif!==false||data.get('old_ref')!=='data:old.pdf')throw new Error('Eski poliçe korunmadı');
  document.getElementById('result').textContent='BROWSER_OK';
  }catch(error){document.getElementById('result').textContent='BROWSER_FAIL: '+error.message;}};
 </script></body></html>`;

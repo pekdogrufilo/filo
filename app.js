@@ -15172,7 +15172,7 @@ function ykTeslimTaniMetni(){
       'sözleşme:'+(soz ? (soz.data ? 'var' : 'VERİ YOK') : 'YOK'),
       'foto:'+(soz ? sozTeslimFotoSayisi(soz) : '-'),
       'taslak:'+(t ? ((t.kimlik?'kimlikli':'kimliksiz')+(t.islem?',işlem-açık':'')+(t.gecis?',geçiş':'')) : 'yok'),
-      'sürüm:396'
+      'sürüm:397'
     ].join(' · ');
   }catch(e){ return 'tanı okunamadı ('+((e&&e.message)||e)+')'; }
 }
@@ -23535,9 +23535,38 @@ function aiPoliceOnizleme(id, mesaj){
   const grup = window.__aiPoliceGruplari[id];
   grup.durum = 'hazir';
   grup.mesaj = mesaj;
-  const satirlar = grup.satirlar.map(s=>`<li><b>${esc(s.dosya)}</b> · ${esc(s.plaka||'plaka yok')} · ${esc(s.tur||'tür yok')} · bitiş: ${esc(s.tarih||'okunamadı')} — ${esc(s.durum)}</li>`).join('');
-  mesaj.content = `<b>Poliçe kontrolü</b><ul>${satirlar}</ul><div>Bilgileri belgelerle karşılaştırın. Yalnızca boş poliçe yuvaları kaydedilir; mevcut kayıtlar atlanır. Bu işlem sırasında başka cihazlardan poliçe yüklemeyin. Birden fazla plaka içeren PDF bölünmez, dosyanın tamamı eşleşen araçlara eklenir. Sayfa yenilenirse bu liste kaybolur.</div><button onclick="aiPoliceGrubunuKaydet('${id}')">Kontrol ettim, boş yuvalara kaydet</button> <button onclick="aiPoliceVazgec('${id}')">Vazgeç</button>`;
+  const satirlar = grup.satirlar.map((s,index)=>{
+    const v = vehicles.find(item=>item.id===s.vehicleId);
+    const std = OTO_BELGE_TURLERI[s.tur];
+    const mevcutAd = v && std ? v[std.adiF] : '';
+    const mevcutTarih = v && std && std.tarihF ? v[std.tarihF] : '';
+    if(v && std){ s.onizlenenAd=mevcutAd||''; s.onizlenenTarih=mevcutTarih||''; }
+    const mevcutBilgi = v && std ? ` · mevcut dosya: ${esc(mevcutAd||'kayıtlı dosya adı yok')} · mevcut bitiş: ${esc(mevcutTarih||'yok')}` : '';
+    const secim = v && std ? `<br><label><input type="checkbox" data-ai-police-grup="${id}" data-ai-police-index="${index}" onchange="aiPoliceYenileSec('${id}',${index},this.checked)"> Bu araçta eski poliçe varsa, yeni poliçe olarak yenilemeyi onaylıyorum</label>` : '';
+    return `<li><b>${esc(s.dosya)}</b> · ${esc(s.plaka||'plaka yok')} · ${esc(s.tur||'tür yok')} · yeni bitiş: ${esc(s.tarih||'okunamadı')}${mevcutBilgi} — ${esc(s.durum)}${secim}</li>`;
+  }).join('');
+  mesaj.content = `<b>Poliçe kontrolü</b><ul>${satirlar}</ul><div>Dosyaları, plakaları ve tarihleri belgelerle karşılaştırın. Boş yuvalar kaydedilir. İşaretlediğiniz mevcut poliçeler yalnızca yeni bitiş tarihi mevcut tarihten ileriyse yenilenir; eski dosya önce geçmişe kaydedilir. Bu işlem sırasında başka cihazlardan poliçe yüklemeyin. Birden fazla plaka içeren PDF bölünmez, dosyanın tamamı eşleşen araçlara eklenir. Sayfa yenilenirse bu liste kaybolur.</div><button onclick="aiPoliceGrubunuKaydet('${id}')">Kontrol ettim, seçilen işlemleri kaydet</button> <button onclick="aiPoliceTumunuSec('${id}')">Tüm yenileme onaylarını işaretle</button> <button onclick="aiPoliceVazgec('${id}')">Vazgeç</button>`;
   renderAiPage();
+}
+
+function aiPoliceYenileSec(id, index, secildi){
+  const grup = window.__aiPoliceGruplari[id];
+  if(grup && grup.durum==='hazir' && grup.satirlar[index]) grup.satirlar[index].yenile=!!secildi;
+}
+
+function aiPoliceTumunuSec(id){
+  const grup = window.__aiPoliceGruplari[id];
+  if(!grup || grup.durum!=='hazir') return;
+  document.querySelectorAll('input[data-ai-police-grup="'+id+'"]').forEach(input=>{
+    input.checked=true;
+    aiPoliceYenileSec(id, Number(input.dataset.aiPoliceIndex), true);
+  });
+}
+
+function aiPoliceTarihGecerli(tarih){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(tarih||'')) return false;
+  const parsed = new Date(tarih+'T00:00:00Z');
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0,10)===tarih;
 }
 
 function aiPoliceVazgec(id){
@@ -23560,14 +23589,14 @@ async function aiPoliceGrubunuKaydet(id){
   for(const satir of grup.satirlar){
     if(satir.durum!=='Kontrol bekliyor') continue;
     if(durdur){ satir.durum='İşlenmedi: önceki kaydın durumu kontrol edilmeli'; continue; }
-    const v = vehicles.find(x=>x.id===satir.vehicleId);
+    let v = vehicles.find(x=>x.id===satir.vehicleId);
     const std = OTO_BELGE_TURLERI[satir.tur];
     const merkeziTur = satir.tur==='sigorta' ? 'Sigorta' : 'Kasko';
     const hedef = satir.vehicleId+'_'+satir.tur;
     if(!v || !std || plakaNormalize(v.plaka)!==plakaNormalize(satir.plaka)){ satir.durum='Atlandı: araç kaydı değişmiş'; continue; }
     if(islenen.has(hedef)){ satir.durum='Atlandı: aynı araç ve tür bu listede tekrarlanıyor'; continue; }
     islenen.add(hedef);
-    if(v[std.adiF] || documents.some(d=>d.ilgiliTip==='arac' && d.ilgiliId===v.id && d.tur===merkeziTur && d.aktif!==false)){
+    if(!satir.yenile && (v[std.adiF] || documents.some(d=>d.ilgiliTip==='arac' && d.ilgiliId===v.id && d.tur===merkeziTur && d.aktif!==false))){
       satir.durum='Atlandı: mevcut poliçe kaydı var'; continue;
     }
     try{
@@ -23578,17 +23607,51 @@ async function aiPoliceGrubunuKaydet(id){
       try{ uzakBelgeler = JSON.parse((await withStorageTimeout(storageAPI.get('documents'))).value); }
       catch(e){ if(!e || e.message!=='bulunamadı') throw e; }
       if(!Array.isArray(uzakBelgeler)) throw new Error('Belge merkezi listesi okunamadı');
-      if(uzakArac[std.adiF] || uzakBelgeler.some(d=>d.ilgiliTip==='arac' && d.ilgiliId===v.id && d.tur===merkeziTur && d.aktif!==false)){
-        satir.durum='Atlandı: güncel kayıtta poliçe var'; continue;
-      }
+      const oncekiBelgeler = uzakBelgeler.filter(d=>d.ilgiliTip==='arac' && d.ilgiliId===v.id && d.tur===merkeziTur && d.aktif!==false);
       let mevcut = null;
       try{ mevcut = await withStorageTimeout(storageAPI.get(std.prefix+v.id)); }
       catch(e){ if(!e || e.message!=='bulunamadı') throw e; }
-      if(mevcut && mevcut.value){ satir.durum='Atlandı: mevcut poliçe dosyası var'; continue; }
+      const mevcutVar = !!(uzakArac[std.adiF] || oncekiBelgeler.length || (mevcut && mevcut.value));
+      if(mevcutVar && !satir.yenile){ satir.durum=mevcut && mevcut.value ? 'Atlandı: mevcut poliçe dosyası var' : 'Atlandı: güncel kayıtta poliçe var'; continue; }
+      let eskiKayitId = '';
+      if(mevcutVar){
+        const eskiTarih = std.tarihF ? uzakArac[std.tarihF] : '';
+        if((uzakArac[std.adiF]||'')!==satir.onizlenenAd || (eskiTarih||'')!==satir.onizlenenTarih){ satir.durum='Atlandı: mevcut poliçe önizlemeden sonra değişti; yeniden yükleyin'; continue; }
+        if(!aiPoliceTarihGecerli(eskiTarih) || !aiPoliceTarihGecerli(satir.tarih) || satir.tarih<=eskiTarih){ satir.durum='Atlandı: yeni ve eski geçerli bitiş tarihleri doğrulanamadı veya yeni tarih daha ileri değil'; continue; }
+        if(uzakArac[std.adiF] && !(mevcut && mevcut.value)){ satir.durum='Atlandı: eski poliçe dosyası okunamıyor, üzerine yazılmadı'; continue; }
+        if(mevcut && mevcut.value===satir.onceden.dataUrl){ satir.durum='Atlandı: dosya mevcut poliçe ile aynı'; continue; }
+        let eskiBelgelerGuvenli = true;
+        for(const belge of oncekiBelgeler){
+          const yerel = documents.find(item=>item.id===belge.id);
+          if(!yerel || JSON.stringify(yerel)!==JSON.stringify(belge) || !belge.dosyaRef){ eskiBelgelerGuvenli=false; break; }
+          const eskiDosya = await withStorageTimeout(storageAPI.get(belge.dosyaRef));
+          if(!eskiDosya || !eskiDosya.value){ eskiBelgelerGuvenli=false; break; }
+        }
+        if(!eskiBelgelerGuvenli){ satir.durum='Atlandı: eski belge kayıtları doğrulanamadı'; continue; }
+        if(mevcut && mevcut.value){
+          const eskiRef = await belgeDosyaSakla('arac_'+v.id+'_'+satir.tur+'_onceki', mevcut.value);
+          const eskiKopya = await withStorageTimeout(storageAPI.get(eskiRef));
+          if(!eskiKopya || eskiKopya.value!==mevcut.value) throw new Error('Eski poliçe kopyası doğrulanamadı');
+          const eskiVersiyon = uzakBelgeler.filter(d=>d.ilgiliTip==='arac' && d.ilgiliId===v.id && d.tur===merkeziTur).reduce((enBuyuk,d)=>Math.max(enBuyuk,Number(d.versiyon)||0),0)+1;
+          const eskiKayit = {id:yeniId('doc'), ilgiliTip:'arac', ilgiliId:v.id, tur:merkeziTur, tarih:eskiTarih, sonGecerlilik:eskiTarih, belgeNo:null, dosyaRef:eskiRef, versiyon:eskiVersiyon, aktif:false, yuklemeTarihi:new Date().toISOString()};
+          documents.push(eskiKayit);
+          if(!await persistDocuments()) throw new Error('Eski poliçenin geçmiş kaydı doğrulanamadı');
+          const eskiListe = JSON.parse((await withStorageTimeout(storageAPI.get('documents'))).value);
+          if(!eskiListe.some(d=>d.id===eskiKayit.id && d.dosyaRef===eskiRef && d.aktif===false)) throw new Error('Eski poliçenin geçmiş kaydı geri okunamadı');
+          eskiKayitId = eskiKayit.id;
+          uzakBelgeler = eskiListe;
+        }
+        let sonDosya = null;
+        try{ sonDosya = await withStorageTimeout(storageAPI.get(std.prefix+v.id)); }
+        catch(e){ if(!e || e.message!=='bulunamadı') throw e; }
+        if((sonDosya&&sonDosya.value)!==(mevcut&&mevcut.value)){ satir.durum='Atlandı: eski poliçe işlem sırasında değişti'; continue; }
+      }
       const yazildi = await withStorageTimeout(storageAPI.set(std.prefix+v.id, satir.onceden.dataUrl));
       if(!yazildi) throw new Error('Dosya yazma sonucu alınamadı');
       const okunan = await withStorageTimeout(storageAPI.get(std.prefix+v.id));
       if(!okunan || okunan.value!==satir.onceden.dataUrl) throw new Error('Dosya kaydı doğrulanamadı');
+      v = vehicles.find(item=>item.id===satir.vehicleId);
+      if(!v || plakaNormalize(v.plaka)!==plakaNormalize(satir.plaka)) throw new Error('Araç kaydı işlem sırasında değişti');
       v[std.adiF] = satir.dosya;
       v[std.tipF] = satir.onceden.mime;
       if(std.tarihF){
@@ -23606,11 +23669,16 @@ async function aiPoliceGrubunuKaydet(id){
       if(!merkezDosya || merkezDosya.value!==satir.onceden.dataUrl) throw new Error('Belge merkezi dosyası doğrulanamadı');
       const versiyon = uzakBelgeler.filter(d=>d.ilgiliTip==='arac' && d.ilgiliId===v.id && d.tur===merkeziTur).reduce((enBuyuk,d)=>Math.max(enBuyuk,Number(d.versiyon)||0),0)+1;
       const kayit = {id:yeniId('doc'), ilgiliTip:'arac', ilgiliId:v.id, tur:merkeziTur, tarih:satir.tarih||todayISO(), sonGecerlilik:std.tarihF?(aracKaydi[std.tarihF]||null):null, belgeNo:String(satir.belgeNo||'').trim()||null, dosyaRef, versiyon, aktif:true, yuklemeTarihi:new Date().toISOString()};
+      const eskiIdler = new Set(oncekiBelgeler.map(d=>d.id));
+      documents.filter(d=>eskiIdler.has(d.id)).forEach(d=>{ d.aktif=false; });
       documents.push(kayit);
       if(!await persistDocuments()) throw new Error('Belge merkezi kaydı doğrulanamadı');
       const merkezVerisi = await withStorageTimeout(storageAPI.get('documents'));
-      if(!JSON.parse(merkezVerisi.value).some(item=>item.id===kayit.id && item.dosyaRef===dosyaRef)) throw new Error('Belge merkezi kaydı geri okunamadı');
-      satir.durum='Kaydedildi ve geri okunarak doğrulandı';
+      const merkezListe = JSON.parse(merkezVerisi.value);
+      if(!merkezListe.some(item=>item.id===kayit.id && item.dosyaRef===dosyaRef && item.aktif===true)) throw new Error('Belge merkezi kaydı geri okunamadı');
+      if(oncekiBelgeler.some(eski=>!merkezListe.some(item=>item.id===eski.id && item.aktif===false && item.dosyaRef===eski.dosyaRef))) throw new Error('Eski poliçe geçmişi doğrulanamadı');
+      if(eskiKayitId && !merkezListe.some(item=>item.id===eskiKayitId && item.aktif===false)) throw new Error('Eski poliçe kopyası geçmişte doğrulanamadı');
+      satir.durum=mevcutVar ? 'Yenilendi; eski poliçe geçmişte korundu ve yeni kayıt doğrulandı' : 'Kaydedildi ve geri okunarak doğrulandı';
     }catch(e){
       satir.durum='Kayıt tamamlanmış olabilir ancak doğrulanamadı: '+(e.message||'hata')+'. Tekrar yüklemeden önce araç ve belge merkezini kontrol edin';
       durdur=true;
