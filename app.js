@@ -15172,7 +15172,7 @@ function ykTeslimTaniMetni(){
       'sözleşme:'+(soz ? (soz.data ? 'var' : 'VERİ YOK') : 'YOK'),
       'foto:'+(soz ? sozTeslimFotoSayisi(soz) : '-'),
       'taslak:'+(t ? ((t.kimlik?'kimlikli':'kimliksiz')+(t.islem?',işlem-açık':'')+(t.gecis?',geçiş':'')) : 'yok'),
-      'sürüm:395'
+      'sürüm:396'
     ].join(' · ');
   }catch(e){ return 'tanı okunamadı ('+((e&&e.message)||e)+')'; }
 }
@@ -22709,9 +22709,9 @@ function renderAiPage(){
            otomatik tanınır ve doğru aracın kaydına işlenir (bkz. aiBelgeYukle) -->
       <div style="margin-bottom:12px;">
         <div style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--surface);border:1px solid var(--line);border-radius:10px;cursor:pointer;" onclick="document.getElementById('aiBelgeInput').click()">
-          <span id="aiBelgeLabel" style="font-size:13px;color:var(--text-3);">${ICO('camera',13)} Evrak gönder — poliçe, fatura/fiş, sözleşme, ruhsat, muayene... otomatik tanınır ve kaydedilir</span>
+          <span id="aiBelgeLabel" style="font-size:13px;color:var(--text-3);">${ICO('camera',13)} Evrak gönder — tek belge veya en fazla 10 poliçe seç</span>
         </div>
-        <input type="file" id="aiBelgeInput" accept="image/*,application/pdf" style="display:none" onchange="aiBelgeYukle(this.files[0]);this.value='';">
+        <input type="file" id="aiBelgeInput" accept="image/*,application/pdf" multiple style="display:none" onchange="aiBelgeDosyalariSec(Array.from(this.files));this.value='';">
       </div>
       </div><!-- /ai-upload-rows -->
 
@@ -23490,6 +23490,138 @@ ${JSON.stringify(filoAraclar, null, 1)}`;
 // — bu zaten var olan davranış, yeni bir risk eklemiyor. Fatura/fiş türü belgelerde PARA
 // söz konusu olduğu için (panelin genelindeki kural — bkz. Masraf Yönetimi'ndeki fiş okuma),
 // tutar önce sohbette gösteriliyor ve kullanıcı "Kaydet"e basmadan işlenmiyor.
+window.__aiPoliceGruplari = window.__aiPoliceGruplari || {};
+
+async function aiBelgeDosyalariSec(files){
+  if(!files.length) return;
+  if(files.length===1){ await aiBelgeYukle(files[0]); return; }
+  if(files.length>10){ showToast('Bir seferde en fazla 10 dosya seçin.', true); return; }
+  if(!getGeminiKey()){ showToast('AI belge okuma servisine ulaşılamıyor.', true); return; }
+  const grup = {satirlar:[], durum:'okunuyor'};
+  const id = 'aip'+Date.now()+Math.random().toString(36).slice(2,8);
+  window.__aiPoliceGruplari[id] = grup;
+  const mesaj = {role:'assistant', content:''};
+  aiMessages.push(mesaj);
+  for(let index=0; index<files.length; index++){
+    const file = files[index];
+    mesaj.content = `${index+1}/${files.length} dosya okunuyor: <b>${esc(file.name)}</b>. Henüz kayıt yapılmadı.`;
+    renderAiPage();
+    try{
+      if(file.size>10*1024*1024) throw new Error('10 MB sınırı aşıldı');
+      if(file.type==='image/svg+xml') throw new Error('SVG desteklenmiyor');
+      const onceden = await belgeVeriOku(file);
+      const sonuc = await belgeAnalizEtCoklu(onceden);
+      if(!sonuc || !Array.isArray(sonuc.kayitlar) || !sonuc.kayitlar.length) throw new Error('Belge okunamadı');
+      aiPoliceSatirlariEkle(grup, file, onceden, sonuc.kayitlar);
+    }catch(e){ grup.satirlar.push({dosya:file.name, durum:'Atlandı: '+(e.message||'okuma hatası')}); }
+  }
+  aiPoliceOnizleme(id, mesaj);
+}
+
+function aiPoliceSatirlariEkle(grup, file, onceden, kayitlar){
+  for(const bilgi of kayitlar){
+    const tur = String((bilgi&&bilgi.belgeTuru)||'').toLowerCase();
+    const plaka = plakaNormalize(bilgi&&bilgi.plaka);
+    const eslesenler = plaka ? vehicles.filter(v=>plakaNormalize(v.plaka)===plaka) : [];
+    const satir = {dosya:file.name, plaka:(bilgi&&bilgi.plaka)||'', tur, tarih:normalizeExtractedDate((bilgi&&bilgi.tarih)||''), belgeNo:(bilgi&&bilgi.belgeNo)||'', onceden};
+    if(!['sigorta','kasko'].includes(tur)) satir.durum = 'Atlandı: sigorta veya kasko poliçesi olarak tanınmadı';
+    else if(eslesenler.length!==1) satir.durum = 'Atlandı: plaka okunamadı veya tek bir araçla eşleşmedi';
+    else { satir.vehicleId = eslesenler[0].id; satir.plaka = eslesenler[0].plaka; satir.durum = 'Kontrol bekliyor'; }
+    grup.satirlar.push(satir);
+  }
+}
+
+function aiPoliceOnizleme(id, mesaj){
+  const grup = window.__aiPoliceGruplari[id];
+  grup.durum = 'hazir';
+  grup.mesaj = mesaj;
+  const satirlar = grup.satirlar.map(s=>`<li><b>${esc(s.dosya)}</b> · ${esc(s.plaka||'plaka yok')} · ${esc(s.tur||'tür yok')} · bitiş: ${esc(s.tarih||'okunamadı')} — ${esc(s.durum)}</li>`).join('');
+  mesaj.content = `<b>Poliçe kontrolü</b><ul>${satirlar}</ul><div>Bilgileri belgelerle karşılaştırın. Yalnızca boş poliçe yuvaları kaydedilir; mevcut kayıtlar atlanır. Bu işlem sırasında başka cihazlardan poliçe yüklemeyin. Birden fazla plaka içeren PDF bölünmez, dosyanın tamamı eşleşen araçlara eklenir. Sayfa yenilenirse bu liste kaybolur.</div><button onclick="aiPoliceGrubunuKaydet('${id}')">Kontrol ettim, boş yuvalara kaydet</button> <button onclick="aiPoliceVazgec('${id}')">Vazgeç</button>`;
+  renderAiPage();
+}
+
+function aiPoliceVazgec(id){
+  const grup = window.__aiPoliceGruplari[id];
+  if(!grup || grup.durum!=='hazir') return;
+  grup.durum = 'iptal';
+  grup.satirlar.forEach(s=>{ delete s.onceden; });
+  grup.mesaj.content = 'Poliçe yükleme iptal edildi; kayıt yapılmadı.';
+  renderAiPage();
+}
+
+async function aiPoliceGrubunuKaydet(id){
+  const grup = window.__aiPoliceGruplari[id];
+  if(!grup || grup.durum!=='hazir' || !requireAdmin()) return;
+  grup.durum = 'kaydediliyor';
+  grup.mesaj.content = 'Poliçeler sırayla kaydediliyor; lütfen sayfayı kapatmayın.';
+  renderAiPage();
+  const islenen = new Set();
+  let durdur = false;
+  for(const satir of grup.satirlar){
+    if(satir.durum!=='Kontrol bekliyor') continue;
+    if(durdur){ satir.durum='İşlenmedi: önceki kaydın durumu kontrol edilmeli'; continue; }
+    const v = vehicles.find(x=>x.id===satir.vehicleId);
+    const std = OTO_BELGE_TURLERI[satir.tur];
+    const merkeziTur = satir.tur==='sigorta' ? 'Sigorta' : 'Kasko';
+    const hedef = satir.vehicleId+'_'+satir.tur;
+    if(!v || !std || plakaNormalize(v.plaka)!==plakaNormalize(satir.plaka)){ satir.durum='Atlandı: araç kaydı değişmiş'; continue; }
+    if(islenen.has(hedef)){ satir.durum='Atlandı: aynı araç ve tür bu listede tekrarlanıyor'; continue; }
+    islenen.add(hedef);
+    if(v[std.adiF] || documents.some(d=>d.ilgiliTip==='arac' && d.ilgiliId===v.id && d.tur===merkeziTur && d.aktif!==false)){
+      satir.durum='Atlandı: mevcut poliçe kaydı var'; continue;
+    }
+    try{
+      const uzaktakiAraclar = JSON.parse((await withStorageTimeout(storageAPI.get('vehicles'))).value);
+      const uzakArac = Array.isArray(uzaktakiAraclar) ? uzaktakiAraclar.find(item=>item.id===v.id) : null;
+      if(!uzakArac || plakaNormalize(uzakArac.plaka)!==plakaNormalize(v.plaka)) throw new Error('Güncel araç kaydı doğrulanamadı');
+      let uzakBelgeler = [];
+      try{ uzakBelgeler = JSON.parse((await withStorageTimeout(storageAPI.get('documents'))).value); }
+      catch(e){ if(!e || e.message!=='bulunamadı') throw e; }
+      if(!Array.isArray(uzakBelgeler)) throw new Error('Belge merkezi listesi okunamadı');
+      if(uzakArac[std.adiF] || uzakBelgeler.some(d=>d.ilgiliTip==='arac' && d.ilgiliId===v.id && d.tur===merkeziTur && d.aktif!==false)){
+        satir.durum='Atlandı: güncel kayıtta poliçe var'; continue;
+      }
+      let mevcut = null;
+      try{ mevcut = await withStorageTimeout(storageAPI.get(std.prefix+v.id)); }
+      catch(e){ if(!e || e.message!=='bulunamadı') throw e; }
+      if(mevcut && mevcut.value){ satir.durum='Atlandı: mevcut poliçe dosyası var'; continue; }
+      const yazildi = await withStorageTimeout(storageAPI.set(std.prefix+v.id, satir.onceden.dataUrl));
+      if(!yazildi) throw new Error('Dosya yazma sonucu alınamadı');
+      const okunan = await withStorageTimeout(storageAPI.get(std.prefix+v.id));
+      if(!okunan || okunan.value!==satir.onceden.dataUrl) throw new Error('Dosya kaydı doğrulanamadı');
+      v[std.adiF] = satir.dosya;
+      v[std.tipF] = satir.onceden.mime;
+      if(std.tarihF){
+        const tarihler = [v[std.tarihF], uzakArac[std.tarihF], satir.tarih].filter(Boolean).sort();
+        if(tarihler.length) v[std.tarihF] = tarihler[tarihler.length-1];
+      }
+      if(!v.belgeYuklemeZamanlari) v.belgeYuklemeZamanlari = {};
+      v.belgeYuklemeZamanlari[satir.tur] = new Date().toISOString();
+      if(!await persist()) throw new Error('Araç kaydı doğrulanamadı');
+      const aracVerisi = await withStorageTimeout(storageAPI.get('vehicles'));
+      const aracKaydi = JSON.parse(aracVerisi.value).find(item=>item.id===v.id);
+      if(!aracKaydi || aracKaydi[std.adiF]!==satir.dosya) throw new Error('Araç kaydı geri okunamadı');
+      const dosyaRef = await belgeDosyaSakla('arac_'+v.id+'_'+satir.tur, satir.onceden.dataUrl);
+      const merkezDosya = await withStorageTimeout(storageAPI.get(dosyaRef));
+      if(!merkezDosya || merkezDosya.value!==satir.onceden.dataUrl) throw new Error('Belge merkezi dosyası doğrulanamadı');
+      const versiyon = uzakBelgeler.filter(d=>d.ilgiliTip==='arac' && d.ilgiliId===v.id && d.tur===merkeziTur).reduce((enBuyuk,d)=>Math.max(enBuyuk,Number(d.versiyon)||0),0)+1;
+      const kayit = {id:yeniId('doc'), ilgiliTip:'arac', ilgiliId:v.id, tur:merkeziTur, tarih:satir.tarih||todayISO(), sonGecerlilik:std.tarihF?(aracKaydi[std.tarihF]||null):null, belgeNo:String(satir.belgeNo||'').trim()||null, dosyaRef, versiyon, aktif:true, yuklemeTarihi:new Date().toISOString()};
+      documents.push(kayit);
+      if(!await persistDocuments()) throw new Error('Belge merkezi kaydı doğrulanamadı');
+      const merkezVerisi = await withStorageTimeout(storageAPI.get('documents'));
+      if(!JSON.parse(merkezVerisi.value).some(item=>item.id===kayit.id && item.dosyaRef===dosyaRef)) throw new Error('Belge merkezi kaydı geri okunamadı');
+      satir.durum='Kaydedildi ve geri okunarak doğrulandı';
+    }catch(e){
+      satir.durum='Kayıt tamamlanmış olabilir ancak doğrulanamadı: '+(e.message||'hata')+'. Tekrar yüklemeden önce araç ve belge merkezini kontrol edin';
+      durdur=true;
+    }
+  }
+  grup.durum='bitti';
+  grup.mesaj.content = '<b>Poliçe işlem sonuçları</b><ul>'+grup.satirlar.map(s=>`<li>${esc(s.dosya)} · ${esc(s.plaka||'plaka yok')} · ${esc(s.tur||'tür yok')} — ${esc(s.durum)}</li>`).join('')+'</ul>';
+  grup.satirlar.forEach(s=>{ delete s.onceden; });
+  renderAiPage();
+}
+
 window.__aiPendingBelge = null; // plaka okunamayan belge — kullanıcı bir sonraki mesajında plaka yazarsa eşleştirilir
 
 async function aiBelgeYukle(file){
@@ -23515,6 +23647,17 @@ async function aiBelgeYukle(file){
     const onceden = await belgeVeriOku(file);
     const coklu = await belgeAnalizEtCoklu(onceden);
     const kayitlar = (coklu && Array.isArray(coklu.kayitlar) && coklu.kayitlar.length) ? coklu.kayitlar : [null];
+    if(kayitlar.some(bilgi=>['sigorta','kasko'].includes(String((bilgi&&bilgi.belgeTuru)||'').toLowerCase()))){
+      document.getElementById('aiLoading')?.remove();
+      const id = 'aip'+Date.now()+Math.random().toString(36).slice(2,8);
+      const grup = {satirlar:[], durum:'okunuyor'};
+      window.__aiPoliceGruplari[id] = grup;
+      aiPoliceSatirlariEkle(grup, file, onceden, kayitlar);
+      const mesaj = {role:'assistant', content:''};
+      aiMessages.push(mesaj);
+      aiPoliceOnizleme(id, mesaj);
+      return;
+    }
     // v.251: belgede birden fazla farklı araca ait ayrı kayıt tespit edildiyse (ör. bir
     // tamirci/yedek parçacının toplu servis/fiş dökümü), HER BİRİ ayrı ayrı işlenir — eskiden
     // sadece belgede bulunan İLK plaka işlenir, geri kalanı hiç görülmeden atlanırdı.
