@@ -270,6 +270,13 @@
       return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
     });
   }
+  // v.401: Maddeler artık bağlantı verisiyle (D.maddeler) panelden taşınır; HTML olarak basıldığı için
+  // yalnızca <strong>/</strong> etiketine izin verilir, diğer her etiket/`<` etkisiz hale getirilir.
+  function guvenliMetin(t){
+    return String(t==null?'':t)
+      .replace(/<\/?(?!strong>)[a-zA-Z!?][^>]*>/g,'')
+      .replace(/<(?!\/?strong>)/g,'&lt;');
+  }
   function hashCoz(){
     try{
       var h = location.hash||'';
@@ -322,6 +329,15 @@
   document.getElementById('belge').style.display='block';
   document.getElementById('onayPanel').style.display='block';
   document.getElementById('mFirmaAd').textContent = D.firma && D.firma.ad ? D.firma.ad : 'PEKDOĞRU OTOMOTİV';
+  if(D.firmaKey==='mihra'){
+    // v.401: Mihra Filo adına düzenlenen sözleşmede Mihra logosu ve başlığı gösterilir
+    try{
+      var li = document.querySelector('.mh-logo img');
+      if(li){ li.src='./mihra-logo.png'; li.alt='MİHRA FİLO'; li.style.cssText='height:100%;width:auto;max-width:100%;object-fit:contain;'; if(li.parentNode) li.parentNode.style.cssText='width:auto;height:52px;padding:4px 14px;'; }
+      var tg = document.querySelector('.mh-tag'); if(tg) tg.textContent='Filo Kiralama';
+      document.title = 'Araç Kiralama Sözleşmesi — MİHRA FİLO';
+    }catch(e){}
+  }
   document.getElementById('mSozNo').textContent = D.sozNo;
   document.getElementById('mTarih').textContent = D.tarih || '';
   if(D.firma){
@@ -344,8 +360,8 @@
   document.getElementById('kKm').textContent = (D.kmLimit||'—') + ' km / ' + (D.kmAsimFiyat||'—') + ' ₺';
   document.getElementById('kDepozito').textContent = (D.depozito||'—') + (D.depozito?' ₺':'');
   document.getElementById('kTeslimKm').textContent = D.teslimKm||'—';
-  document.getElementById('maddelerHtml').innerHTML = maddeler(D).map(function(md){
-    return '<div class="madde"><div class="m-b"><span class="m-no">'+md.no+'</span>'+esc(md.b)+'</div><div class="m-t">'+md.t+'</div></div>';
+  document.getElementById('maddelerHtml').innerHTML = (Array.isArray(D.maddeler) && D.maddeler.length ? D.maddeler : maddeler(D)).map(function(md){
+    return '<div class="madde"><div class="m-b"><span class="m-no">'+esc(md.no)+'</span>'+esc(md.b)+'</div><div class="m-t">'+guvenliMetin(md.t)+'</div></div>';
   }).join('');
   if(D.notlar){
     document.getElementById('notlarBlok').style.display='block';
@@ -483,7 +499,7 @@
     var tel = String((D.firmaWa||'')).replace(/[^0-9]/g,'').replace(/^0/,'90');
     // v.351: mesajın sonuna elektronik iz satırı eklenir — yönetici tüm mesajı "Onay İşle"ye
     // yapıştırdığında iz (zaman/cihaz/IP) sözleşme kaydına işlenir.
-    var metin = 'Sayın PEKDOĞRU yetkilisi, ' + (D.sozNo||'') + ' numaralı kira sözleşmesini okudum, onayladım ve imzaladım.\nOnay Damgası: ' + onayKaydi.damga + '\n' + onayKaydi.zaman.toLocaleString('tr-TR') + '\nİz: ' + izMetni(onayKaydi.zaman);
+    var metin = 'Sayın ' + (D.firmaKey==='mihra' ? 'MİHRA FİLO' : 'PEKDOĞRU') + ' yetkilisi, ' + (D.sozNo||'') + ' numaralı kira sözleşmesini okudum, onayladım ve imzaladım.\nOnay Damgası: ' + onayKaydi.damga + '\n' + onayKaydi.zaman.toLocaleString('tr-TR') + '\nİz: ' + izMetni(onayKaydi.zaman);
     if(tel){
       window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(metin), '_blank');
     }else{

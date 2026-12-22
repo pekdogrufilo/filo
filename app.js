@@ -456,6 +456,71 @@ function sozlesmeFirmaVerisi(anahtar){
     firmaEposta: localStorage.getItem('filoPaneli_firmaEposta')||''
   };
 }
+// v.401: Teminat senedi (bono) yardımcıları
+function senetTutarAyikla(ham){
+  let t = String(ham==null?'':ham).replace(/[^0-9.,]/g,'');
+  if(!t) return 0;
+  if(t.includes(',')) t = t.replace(/\./g,'').replace(',','.');
+  else if(/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g,'');
+  const n = parseFloat(t);
+  return isFinite(n) && n>0 ? Math.round(n*100)/100 : 0;
+}
+function tlBicimle(n){
+  return Number(n||0).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+// 150000 -> "YÜZELLİBİN TÜRK LİRASI" (bonoda ekleme yapılamasın diye bitişik ve büyük harf)
+function tlYaziyla(n){
+  const tutar = Math.round(Number(n||0)*100);
+  const lira = Math.floor(tutar/100), kurus = tutar%100;
+  const birler=['','bir','iki','üç','dört','beş','altı','yedi','sekiz','dokuz'];
+  const onlar=['','on','yirmi','otuz','kırk','elli','altmış','yetmiş','seksen','doksan'];
+  const grup=['','bin','milyon','milyar','trilyon'];
+  function uc(x){ // 0-999
+    let r=''; const y=Math.floor(x/100), o=Math.floor((x%100)/10), b=x%10;
+    if(y) r += (y===1?'':birler[y]) + 'yüz';
+    r += onlar[o] + birler[b];
+    return r;
+  }
+  function sayi(x){
+    if(x===0) return 'sıfır';
+    let r='', g=0;
+    while(x>0){
+      const u = x%1000;
+      if(u){ r = ((g===1 && u===1) ? '' : uc(u)) + grup[g] + r; }
+      x = Math.floor(x/1000); g++;
+    }
+    return r;
+  }
+  let yazi = sayi(lira) + ' türk lirası';
+  if(kurus) yazi += ' ' + sayi(kurus) + ' kuruş';
+  return yazi.toLocaleUpperCase('tr-TR');
+}
+function teminatSenediHtml(d){
+  const tutar = Number(d.teminatSenediTutar)||0;
+  const tl = tlBicimle(tutar), yazi = tlYaziyla(tutar);
+  const vkn = d.kiraciVKN||d.kiraciVergi||'';
+  const lehtar = esc(d.firmaAdi||'') + (d.firmaVergiNo ? ' ('+esc(d.firmaVergiNo)+')' : '');
+  const hucre = 'border:1px solid #999;padding:8px;';
+  return `<h2 style="page-break-before:always;">EK-5 — TEMİNAT SENEDİ (BONO)</h2>
+<p style="font-size:11px;">İşbu ek, <strong>${esc(d.sozNo||'')}</strong> numaralı sözleşmenin teminat senedine ilişkin maddesi kapsamında KİRAYA VEREN'e teslim edilen bononun düzenleme biçimidir. Senet, KİRACI (tüzel kişi ise yetkili temsilcisi) tarafından <u>kendi el yazısıyla ve ıslak imzayla</u> doldurulup imzalanır; fotokopi veya dijital imza yeterli değildir.</p>
+<div style="border:2px solid #222;border-radius:6px;padding:16px 18px;margin-top:10px;">
+  <div style="text-align:center;font-weight:800;letter-spacing:10px;font-size:22px;">BONO</div>
+  <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:10px;">
+    <tr><td style="width:50%;${hucre}"><strong>Düzenleme yeri:</strong> Konya</td><td style="${hucre}"><strong>Düzenleme tarihi:</strong> ${esc(d.tarih||'')}</td></tr>
+    <tr><td style="${hucre}"><strong>Ödeme yeri:</strong> Konya</td><td style="${hucre}"><strong>Vade:</strong> Görüldüğünde</td></tr>
+    <tr><td colspan="2" style="${hucre}font-size:14px;"><strong>Tutar:</strong> ${tl} TL &nbsp;(${esc(yazi)})</td></tr>
+  </table>
+  <p style="font-size:12.5px;line-height:1.75;margin-top:12px;">İşbu emre yazılı senedimin (bononun) görüldüğünde, <strong>${lehtar}</strong> veya emrine, yukarıda yazılı <strong>${tl} (${esc(yazi)})</strong> tutarı kayıtsız ve şartsız olarak ödeyeceğim.</p>
+  <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:6px;">
+    <tr><td style="width:30%;${hucre}background:#F5F5F5;"><strong>Lehtar (Alacaklı)</strong></td><td style="${hucre}">${lehtar}</td></tr>
+    <tr><td style="${hucre}background:#F5F5F5;"><strong>Düzenleyen (Borçlu)</strong></td><td style="${hucre}">${esc(d.kiraci||'')}${vkn?' — TC/VKN: '+esc(vkn):''}</td></tr>
+    <tr><td style="${hucre}background:#F5F5F5;"><strong>Düzenleyenin adresi</strong></td><td style="${hucre}">${esc(d.kiraciAdres||'')}</td></tr>
+    <tr><td style="${hucre}background:#F5F5F5;"><strong>Düzenleyenin imzası</strong><br>(ıslak imza + kaşe)</td><td style="${hucre}height:84px;">Ad Soyad / Unvan: ......................................................</td></tr>
+  </table>
+</div>
+<p style="font-size:9.5px;color:#555;margin-top:8px;">Not: Senet kayıtsız şartsız bir ödeme vaadi içerir; senedin hangi borcun teminatı olduğu sözleşmenin ilgili maddesinde düzenlenmiştir. Düzenleme tarihi, tutar ve imza dışında alan boş bırakılmamalıdır.</p>
+`;
+}
 function sozlesmeFirmaSecenekleri(secili){
   return '<option value="pekdogru"'+(secili==='mihra'?'':' selected')+'>Pekdoğru Otomotiv (Pekdoğru Grup)</option>'
        + '<option value="mihra"'+(secili==='mihra'?' selected':'')+'>Mihra Filo A.Ş.</option>';
@@ -2249,6 +2314,8 @@ async function sozMusteriLinkiUret(rec){
     bas:d.bas||'', bitis:d.bitis||'', sure:d.sure||'', teslimKm:d.teslimKm||'',
     aylikKira:d.aylikKira||'', yillikKira:d.yillikKira||'', kmLimit:d.kmLimit||'', kmAsimFiyat:d.kmAsimFiyat||'', depozito:d.depozito||'',
     sozlesmeTip:d.sozlesmeTip||'', notlar:d.notlar||'',
+    firmaKey:d.firmaKey||'pekdogru', teminatSenediTutar:d.teminatSenediTutar||0,
+    maddeler: sozMaddeListesi(d).map(m=>({no:m.no,b:m.b,t:m.t})),
     firmaWa: localStorage.getItem('filoPaneli_firmaTelefon')||''
   };
   let b64;
@@ -6169,6 +6236,12 @@ function openAracKirala(vehicleId){
             <input type="text" id="krKefilTC" placeholder="11 haneli TC" maxlength="11">
           </div>
         </div>
+        <div class="iade-row">
+          <div class="iade-field">
+            <label>Teminat senedi tutarı (TL, opsiyonel)</label>
+            <input type="text" inputmode="decimal" id="krTeminatSenedi" placeholder="Boş bırakılırsa senet yok">
+          </div>
+        </div>
         </div>
 
         <div class="kr-step" data-step="3" style="display:none;">
@@ -6700,6 +6773,7 @@ async function kirayaVerVeSozlesme(format){
     kiraci, kiraciVergi: kiraciVKN||'', kiraciAdres: kiraciAdres||'', kiraciTel: kiraciTel||'', kiraciEhliyet: kiraciEhliyet||'', kiraciVKN: kiraciVKN||'',
     kefil: krKefilAd,
     kefilTC: krKefilTCNo,
+    teminatSenediTutar: senetTutarAyikla((document.getElementById('krTeminatSenedi')||{}).value),
     yakit: krTeslimYakit,
     teslimYer: krTeslimYerYakalanan,
     bas: bas.split('-').reverse().join('.'),
@@ -13732,6 +13806,7 @@ async function sozlesmeOlustur(format){
     kiraci, kiraciVergi: kiraciVKNInp||v.kiraciVergi||'', kiraciAdres: kiraciAdresInp||v.kiraciAdres||'', kiraciTel: v.kiraciTel||'', kiraciEhliyet: kiraciEhliyetInp||v.kiraciEhliyet||'', kiraciVKN: kiraciVKNInp||v.kiraciVergi||'',
     kefil: document.getElementById('sozKefil')?.value?.trim()||'',
     kefilTC: document.getElementById('sozKefilTC')?.value?.trim()||'',
+    teminatSenediTutar: senetTutarAyikla((document.getElementById('sozTeminatSenedi')||{}).value),
     bas: bas.split('-').reverse().join('.'),
     bitis: bitis.split('-').reverse().join('.'),
     plaka: v.plaka, marka: v.marka||'', model: v.model||'',
@@ -13837,26 +13912,27 @@ function sozMaddeListesi(d){
   {no:8, b:'ÖDEME KOŞULLARI VE TEMERRÜT', t:`Kira bedeli, işbu sözleşmede belirtilen tutar ve tarihte, her ayın 1. gününde peşin olarak, banka havalesi/EFT ile KİRAYA VEREN'in bildireceği hesaba ödenir. Ödemenin vadesinde yapılmaması halinde, ödenmeyen tutara 3095 sayılı Kanuni Faiz ve Temerrüt Faizine İlişkin Kanun uyarınca uygulanan ticari temerrüt faizi işletilir. Kira bedelinin 10 (on) günden fazla gecikmesi halinde KİRAYA VEREN, ayrıca ihtar çekmeye gerek olmaksızın sözleşmeyi feshedip ${A.toLowerCase()} geri alma hakkına sahiptir; bu durumda KİRACI'nın işbu sözleşmeden doğan tüm borçları muaccel hale gelir.`},
   {no:9, b:'DEPOZİTO / TEMİNAT', t:`KİRACI, sözleşme imzalanmadan önce ${d.depozito} ₺ depozito/teminat tutarını KİRAYA VEREN'e öder. KİRAYA VEREN, KİRACI'nın işbu sözleşmeden doğan ödenmemiş borçlarını, tahsil edilemeyen trafik cezalarını, hasar bedellerini ve cezai şart alacaklarını depozitodan mahsup etme hakkına sahiptir; mahsup sonrası kalan tutar ${A.toLowerCase()} sorunsuz iade edildikten ve tüm hesaplar kapatıldıktan sonra KİRACI'ya iade edilir. Depozito, KİRACI'nın ${A.toLowerCase()} üzerindeki kullanımına ilişkin herhangi bir mülkiyet veya rehin hakkı doğurmaz.`},
   {no:10, b:'DEVİR, ALT KİRA VE HACİZ YASAĞI', t:`KİRACI, işbu sözleşmeden doğan haklarını ve ${A.toLowerCase()} KİRAYA VEREN'in önceden yazılı onayı olmaksızın üçüncü kişilere devredemez, alt kiraya veremez, üzerinde herhangi bir ayni/şahsi hak tesis edemez. ${A} üzerine KİRACI'nın borçları nedeniyle üçüncü kişilerce haciz, ihtiyati haciz veya ihtiyati tedbir konulması halinde KİRACI, ${ARgen} KİRAYA VEREN mülkiyetinde olduğunu derhal icra dairesine ve ilgili mercilere bildirmek ve KİRAYA VEREN'i gecikmeksizin haberdar etmekle yükümlüdür; bu bildirimin yapılmaması veya geç yapılması nedeniyle doğacak tüm zarar ve masraflar KİRACI'ya aittir.`},
-  {no:11, b:'CEZAİ ŞARTLAR VE TAZMİNAT', t:`Aşağıdaki hallerde KİRACI, ayrıca ihtara gerek kalmaksızın belirtilen cezai şartları KİRAYA VEREN'e öder; cezai şartın ödenmesi KİRAYA VEREN'in bu tutarı aşan gerçek zararını ayrıca talep etme hakkını ortadan kaldırmaz: (a) KİRACI'nın sözleşmeyi süresinden önce tek taraflı feshetmesi veya erken iade talep etmesi halinde, kalan kira süresine ait toplam kira bedelinin %20'si; (b) ${Agen} izinsiz devri, alt kiraya verilmesi veya sözleşmeye aykırı/kötüye kullanımı halinde, sözleşme toplam bedelinin %50'si; (c) ${Agen} sözleşme süresi sonunda veya KİRAYA VEREN'in fesih hakkının doğduğu tarihte iade edilmemesi halinde, iade gecikmesinin devam ettiği her gün için aylık kira bedelinin %10'u oranında gecikme tazminatı.`},
+  {no:11, b:'CEZAİ ŞARTLAR VE TAZMİNAT', t:`Aşağıdaki hallerde KİRACI, ayrıca ihtara gerek kalmaksızın belirtilen cezai şartları KİRAYA VEREN'e öder; cezai şartın ödenmesi KİRAYA VEREN'in bu tutarı aşan gerçek zararını ayrıca talep etme hakkını ortadan kaldırmaz: (a) KİRACI'nın sözleşmeyi süresinden önce tek taraflı feshetmesi veya erken iade talep etmesi halinde, kalan kira süresine ait toplam kira bedelinin %20'si; (b) ${Agen} izinsiz devri, alt kiraya verilmesi veya sözleşmeye aykırı/kötüye kullanımı halinde, sözleşme toplam bedelinin %30'u; (c) ${Agen} sözleşme süresi sonunda veya KİRAYA VEREN'in fesih hakkının doğduğu tarihte iade edilmemesi halinde, iade gecikmesinin devam ettiği her gün için aylık kira bedelinin %5'i oranında gecikme tazminatı.`},
   {no:12, b:'ERKEN FESİH VE KİRAYA VERENİN FESİH HAKKI', t:`KİRACI, sözleşmeyi süresinden önce sona erdirmek istediğinde bunu en az 30 (otuz) gün önceden yazılı olarak KİRAYA VEREN'e bildirir; bu halde Madde 11(a) uyarınca cezai şart uygulanır. KİRAYA VEREN; kira bedelinin ödenmemesi, ${ARgen} sözleşmeye aykırı kullanılması, sigortanın geçersiz kılınmasına yol açacak davranışlar, KİRACI'nın iflası/konkordato ilanı/işlerini tasfiye etmesi veya KİRACI hakkında haciz işlemi başlatılması hallerinde, ihtara gerek kalmaksızın sözleşmeyi derhal feshedip ${A.toLowerCase()} geri alma hakkına sahiptir.`},
   {no:13, b:'ARACIN GERİ ALINMASI', t:`KİRACI, sözleşme süresinin sona ermesi veya KİRAYA VEREN'in fesih hakkının doğması halinde ${A.toLowerCase()} derhal ve kendiliğinden iade eder. ${A} iade edilmezse KİRAYA VEREN, ${ARgen} bulunduğu yeri tespit ederek yasal yollardan (icra takibi dahil) geri alma hakkına sahiptir; bu kapsamda yapılan tüm masraflar (avukatlık ücreti, icra masrafları, yer tespiti ve nakliye giderleri dahil) KİRACI'dan tahsil edilir.`},
   {no:14, b:'GİZLİLİK VE KİŞİSEL VERİLERİN KORUNMASI (KVKK)', t:`Taraflar, işbu sözleşme kapsamında öğrendikleri birbirlerine ait ticari ve kişisel bilgileri gizli tutmayı, sözleşme amacı dışında kullanmayı ve önceden yazılı onay olmaksızın üçüncü kişilerle paylaşmamayı taahhüt eder. KİRAYA VEREN, KİRACI'ya ve varsa bildirdiği sürücülere ait kişisel verileri, 6698 sayılı Kişisel Verilerin Korunması Kanunu ve ilgili mevzuata uygun olarak, sözleşmenin kurulması ve ifası, hasar/kaza/ceza takibi ve yasal yükümlülüklerin yerine getirilmesi amacıyla işler; buna ilişkin aydınlatma metni Ek-3'te yer alır.`},
   {no:15, b:'MÜCBİR SEBEP', t:`Deprem, sel, yangın, savaş, terör, genel grev, salgın hastalık, resmi makam kararları gibi tarafların makul kontrolü dışındaki ve öngörülemeyen hallerin (mücbir sebep) sözleşmenin ifasını imkânsız veya aşırı derecede güçleştirmesi halinde, etkilenen Taraf durumu derhal diğer Tarafa yazılı olarak bildirir ve mücbir sebep süresince yükümlülükler askıya alınır. Mücbir sebep 30 (otuz) günden uzun sürerse taraflardan her biri sözleşmeyi tazminatsız feshedebilir; bu durumda o ana kadar tahakkuk etmiş kira bedeli ve varsa hasar/ceza alacakları KİRAYA VEREN'e ödenir.`},
   {no:16, b:'TEBLİGAT', t:`Taraflar, işbu sözleşmede belirtilen adreslerini tebligat adresi olarak kabul eder; adres değişiklikleri diğer Tarafa yazılı olarak (noter/iadeli taahhütlü/e-posta) bildirilmedikçe, son bildirilen adrese yapılan tebligat geçerli sayılır. Taraflar, işbu sözleşmede belirtilen e-posta adreslerine yapılacak bildirimleri de yazılı bildirim olarak kabul eder.`},
   {no:17, b:'ALACAĞIN DEVRİ', t:`KİRAYA VEREN, işbu sözleşmeden doğan alacaklarını (kira bedeli, cezai şart, tazminat alacakları dahil) önceden KİRACI'nın onayını almaksızın üçüncü kişilere (finans kuruluşları dahil) devir ve temlik edebilir; bu durumda KİRACI, temlik bildirimini takiben ödemelerini bildirilen alacaklıya yapmakla yükümlüdür.`},
-  {no:18, b:'KEFİL VE MÜTESELSİL SORUMLULUK', t:d.kefil ? `İşbu sözleşmeden doğan tüm borçlardan (kira bedeli, cezai şart, tazminat, hasar bedeli, trafik cezaları ve diğer her türlü alacak dahil) ${esc(d.kefil)}${d.kefilTC?' (T.C. Kimlik No: '+esc(d.kefilTC)+')':''} ("KEFİL"), KİRACI ile birlikte ve aynı derecede sorumlu olmayı (müteselsil sorumluluk), bu sorumluluğun borcu sonradan doğanlar için de devam edeceğini bilerek ve isteyerek kabul ve taahhüt eder. Kefil, KİRAYA VEREN'in önce Kiracıya başvurmasını veya Kiracı hakkında takip yapmasını beklemek zorunda olmaksızın doğrudan dava ve icra takibine muhatap olarak ödeme yapmayı kabul eder. Kefilin bu beyanı sözleşmenin yenilenmesi veya süre uzatımı hallerinde aynen geçerlidir.` : `KİRACI tüzel kişi ise, işbu sözleşmeyi imzalayan temsilci, şirketi bağlayıcı imza yetkisine sahip olduğunu beyan eder; yetki eksikliği halinde sözleşmeden doğan tüm borç ve zararlardan imzalayan kişi KİRACI ile birlikte müştereken ve müteselsilen sorumludur. KİRAYA VEREN, kira süresince dilediği anda KİRACI'dan gösterilecek kefilin müteselsil sorumluluk beyanını imzalamasını talep etme hakkına sahiptir; bu talebin 15 gün içinde karşılanmaması halinde KİRAYA VEREN sözleşmeyi derhal feshedip ${A.toLowerCase()} geri alma hakkını saklı tutar.`},
+  {no:18, b:'KEFİL VE MÜTESELSİL SORUMLULUK', t:d.kefil ? `İşbu sözleşmeden doğan borçlar (kira bedeli, cezai şart, tazminat, hasar bedeli, trafik cezaları ve diğer alacaklar dahil) bakımından ${esc(d.kefil)}${d.kefilTC?' (T.C. Kimlik No: '+esc(d.kefilTC)+')':''} ("KEFİL"), KİRACI ile birlikte müteselsil kefil sıfatıyla; yalnızca işbu sözleşmenin Ek-4'ü olan Kefalet Taahhütnamesi'nde kendi el yazısıyla belirttiği azami tutar ve tarihle sınırlı olmak üzere sorumludur. Ek-4, kefil tarafından usulüne uygun olarak (azami tutar, tarih ve "müteselsil kefil" ibaresi el yazısıyla, kefil evli ise eşinin yazılı rızasıyla) düzenlenip imzalanmadıkça kefalet doğmaz. Kefil, KİRAYA VEREN'in önce KİRACI'ya başvurmasını veya KİRACI hakkında takip yapmasını beklemek zorunda olmaksızın doğrudan dava ve icra takibine muhatap olarak ödeme yapmayı kabul eder. Sözleşme süresinin uzatılması veya sözleşmenin yenilenmesi halinde yeni bir Kefalet Taahhütnamesi düzenlenir.` : `KİRACI tüzel kişi ise, işbu sözleşmeyi imzalayan temsilci, şirketi bağlayıcı imza yetkisine sahip olduğunu beyan eder; yetki eksikliği halinde imzalayan kişi, bu yetkisizlikten doğan tüm zarar ve borçlardan şahsen sorumludur. KİRAYA VEREN, kira süresince dilediği anda KİRACI'dan, ayrıca düzenlenecek Kefalet Taahhütnamesi'ni usulüne uygun olarak imzalayacak bir kefil gösterilmesini talep etme hakkına sahiptir; bu talebin 15 gün içinde karşılanmaması halinde KİRAYA VEREN sözleşmeyi derhal feshedip ${A.toLowerCase()} geri alma hakkını saklı tutar.`},
   {no:19, b:'KASKO PRİM ARTIŞI VE HASARSIZLIK KAYBI', t:`KİRACI'nın veya bildirilen sürücülerin kusuruyla meydana gelen her hasar sonucunda sigorta şirketlerince uygulanan hasarsızlık indirimlerinin kaybedilmesi ve kasko ile zorunlu mali mesuliyet sigortası primlerinde oluşan artış, kaybedilen indirim tutarı ve yeni prim ile önceki prim arasındaki fark esas alınarak hesaplanır ve KİRACI'ya yansıtılır. KİRACI, kira süresinin bitimini takip eden ilk prim yenileme dönemini kapsayan prim artışlarını, belgelendirilmiş olarak ilk yazılı bildirimde ödemeyi kabul ve taahhüt eder; bu tutarlar depozitodan mahsup edilebilir.`},
-  {no:20, b:'KİRA BEDELİNİN YENİLENMESİ', t:`12 (on iki) ay ve üzeri süreli kiralamalarda kira bedeli, her kira dönem başında, önceki 12 aylık döneme ilişkin TÜFE (Yiyecek ve Alkolsüz İçecekler hariç Esas Yıllık Ortalama Tüketici Fiyatları Endeksi) artış oranı kadar zamlanarak yenilenir; güncelleme oranı %25'in üzerinde ise %25 esas alınır. KİRAYA VEREN, yeni dönem kira bedelini dönem başlangıcından en az 30 (otuz) gün önce yazılı olarak KİRACI'ya bildirir; KİRACI'nın yeni bedeli kabul etmemesi halinde sözleşme, devam eden kira döneminin sonunda tazminatsız olarak sona erer ve KİRACI ${A.toLowerCase()} Madde 2 hükümlerine göre iade eder.`},
+  {no:20, b:'KİRA BEDELİNİN YENİLENMESİ', t:`12 (on iki) ay ve üzeri süreli kiralamalarda kira bedeli, her kira dönem başında, önceki 12 aylık döneme ilişkin TÜFE (Yiyecek ve Alkolsüz İçecekler hariç Esas Yıllık Ortalama Tüketici Fiyatları Endeksi) artış oranı kadar zamlanarak yenilenir. KİRAYA VEREN, yeni dönem kira bedelini dönem başlangıcından en az 30 (otuz) gün önce yazılı olarak KİRACI'ya bildirir. KİRACI yeni bedeli kabul etmiyorsa bunu, bildirimin kendisine ulaşmasından itibaren 15 (on beş) gün içinde yazılı olarak KİRAYA VEREN'e bildirmek zorundadır; bu halde KİRACI sözleşmeyi süresinden önce tek taraflı sona erdirmiş sayılır, Madde 11(a) uyarınca cezai şart uygulanır ve KİRACI ${A.toLowerCase()} Madde 2 hükümlerine göre iade eder. Bu süre içinde yazılı ret bildirmeyen veya yeni bedel üzerinden ödemeye devam eden KİRACI, yeni bedeli kabul etmiş sayılır.`},
   {no:21, b:'AVUKATLIK ÜCRETİ VE YARGI MASRAFLARI', t:`İşbu sözleşmeden doğan alacak ve uyuşmazlıkların tahsili/çözümü amacıyla KİRAYA VEREN tarafından başlatılan her türlü hukuk ve icra takibinde; avukatlık ücretleri aksi kararlaştırılmış olsa dahi, harç, masraf, bilirkişi ve keşif giderleri dahil tüm yargı ve icra masrafları KİRACI'ya ait olup talep halinde peşin ödenir. KİRAYA VEREN'in birden fazla avukat veya avukatlık bürosu ile temsil edilmesi halinde hepsi için avukatlık ücreti hükmedilmesini KİRACI şimdiden kabul ve taahhüt eder.`},
   {no:22, b:'ARAÇ TAKİP SİSTEMİ VE KONUM VERİSİ', t:`KİRAYA VEREN; ${aracKelime} güvenliği, bakım ve servis planlaması, kaza/hasar/çalınma ve trafik cezası takibi, sözleşmeye uygun kullanımın denetimi ve gerektiğinde ${AR} geri alınması amacıyla ${AR} üzerine GPS/araç takip cihazı yerleştirebilir veya üreticinin bağlantılı araç (telematik) hizmetlerini etkinleştirebilir. Bu sistemler aracılığıyla ${aracKelime} konumu, hızı, kilometresi, yakıt/arıza bilgileri ve sürüş verileri işlenir; bu veriler 6698 sayılı Kanun'a uygun olarak, sözleşmenin ifası ve KİRAYA VEREN'in meşru menfaati hukuki sebeplerine dayanılarak, yalnızca kira süresince ve sözleşmeden doğan hak ve alacakların korunması için gereken süre boyunca saklanır; ayrıntılar Ek-3'te yer alır. KİRACI, bu sistemin varlığı konusunda bilgilendirildiğini kabul eder ve ${AR} kullanacak sürücüleri de bu hususta bilgilendirmekle yükümlüdür. Takip cihazının/sisteminin sökülmesi, bozulması, devre dışı bırakılması veya engellenmesi yasaktır; bu fiillerden doğan her türlü zarar KİRACI'ya aittir ve KİRAYA VEREN sözleşmeyi derhal feshederek ${AR} geri alma hakkına sahiptir.`},
   {no:23, b:'DELİL SÖZLEŞMESİ VE ELEKTRONİK KAYITLAR', t:`Taraflar; 6100 sayılı Hukuk Muhakemeleri Kanunu'nun 193. maddesi anlamında, işbu sözleşmeden doğacak uyuşmazlıklarda KİRAYA VEREN'in ticari defter ve kayıtlarının, hesap ekstrelerinin, araç takip sistemi/telematik kayıtlarının, servis, ekspertiz ve hasar raporlarının, tutanak, fotoğraf ve video kayıtlarının, e-posta, SMS ve WhatsApp dahil elektronik yazışmaların ve bilgisayar/sunucu kayıtlarının kesin delil niteliğinde olduğunu kabul eder; bu madde delil sözleşmesi niteliğindedir. KİRACI'nın bu kayıtlardaki maddi hata veya sahtelik iddiasını yazılı delille ispat hakkı saklıdır. Hatırlatma, bilgilendirme, hasar/ceza bildirimi ve ödeme talebi gibi olağan bildirimler sözleşmede belirtilen e-posta adreslerine ve cep telefonu/WhatsApp numaralarına yapılabilir ve bu yolla yapılan bildirimler delil olarak kabul edilir; ihtar ve fesih bildirimleri ise noter, kayıtlı elektronik posta (KEP) veya iadeli taahhütlü posta ile yapılır.`},
   {no:24, b:'ÖDEMELERİN MAHSUP SIRASI', t:`KİRACI'nın yaptığı her ödeme, ödeme sırasında farklı bir tahsis belirtilmiş olsa dahi, KİRAYA VEREN tarafından sırasıyla; (1) yargı ve icra masrafları, avukatlık ücretleri ve diğer giderlere, (2) işlemiş faiz, gecikme tazminatı ve cezai şartlara, (3) trafik cezası, hasar bedeli, geçiş ücreti ve diğer ek alacaklara, (4) en son olarak en eski vadeli kira bedeline mahsup edilir. KİRAYA VEREN'in bu sırayı uygulaması, vadesi gelmiş diğer alacaklarını talep ve takip hakkını ortadan kaldırmaz.`},
   {no:25, b:'FATURA, EKSTRE VE BİLDİRİMLERE İTİRAZ', t:`KİRACI; KİRAYA VEREN'in düzenlediği fatura, hesap ekstresi, hasar/ceza/geçiş ücreti bildirimi ve ödeme talebine, aldığı tarihten itibaren 8 (sekiz) gün içinde gerekçeli ve yazılı olarak itiraz etmezse içeriğini kabul etmiş sayılır. İtiraz, itiraza konu olmayan tutarların ödenmesi yükümlülüğünü kaldırmaz.`},
-  {no:26, b:'DAMGA VERGİSİ VE SÖZLEŞME GİDERLERİ', t:`İşbu sözleşme ve eklerinden doğan damga vergisi, harç, noter, tescil/şerh ve benzeri her türlü vergi, resim ve sözleşme giderleri KİRACI'ya aittir; varsa kefalet taahhütnamesine ilişkin damga vergisi de KİRACI'ya aittir. Bu giderlerin kanunen KİRAYA VEREN adına tahakkuk etmesi veya KİRAYA VEREN tarafından ödenmesi halinde, ödenen tutar KİRACI'ya yansıtılır ve ilk yazılı bildirimde, ihtara gerek kalmaksızın ödenir.`},
+  {no:26, b:'DAMGA VERGİSİ VE SÖZLEŞME GİDERLERİ', t:`İşbu sözleşme ve eklerinden doğan damga vergisi, harç, noter, tescil/şerh ve benzeri her türlü vergi, resim ve sözleşme giderleri KİRACI'ya aittir; varsa kefalet taahhütnamesine ve teminat senedine ilişkin damga vergisi ve giderler de KİRACI'ya aittir. Bu giderlerin kanunen KİRAYA VEREN adına tahakkuk etmesi veya KİRAYA VEREN tarafından ödenmesi halinde, ödenen tutar KİRACI'ya yansıtılır ve ilk yazılı bildirimde, ihtara gerek kalmaksızın ödenir.`},
   {no:27, b:'İADE SONRASI TESPİT EDİLEN ZARARLAR VE ALACAKLAR', t:`${A} iade edilip İade Tutanağı (Ek-2) imzalanmış olsa dahi; kira süresi içindeki kullanımdan kaynaklanıp iadeden sonra tespit edilen gizli hasar ve eksiklikler, ekspertiz/servis incelemesiyle ortaya çıkan zararlar ile kira süresi içinde işlenen fiillerden doğup iadeden sonra KİRAYA VEREN adına tebliğ edilen veya KİRAYA VEREN'e yansıyan trafik cezaları, OGS/HGS ve köprü/otoyol geçiş ücretleri, park ve çekici bedelleri KİRACI'ya aittir. Bu bedeller KİRAYA VEREN'in yazılı bildirimi üzerine ödenir ve depozitodan mahsup edilebilir; iade tutanağının imzalanması KİRAYA VEREN'in bu haklarından feragat anlamına gelmez.`},
   {no:28, b:'ARAÇ EVRAKI, ANAHTAR, HGS ETİKETİ VE DONANIM', t:`Ruhsat, sigorta poliçesi ve ilgili belgeler, anahtar ve yedek anahtar, kumanda, geçiş (HGS/OGS) etiketi, şarj kablosu, yedek lastik ve takım, çekme halatı, ilk yardım/yangın söndürme gibi zorunlu ekipman ile ${AR} birlikte teslim edilen her türlü donanımın korunması ve eksiksiz iadesi KİRACI'ya aittir. Bunların kaybı, çalınması, hasarı veya eksik iadesi halinde KİRACI durumu derhal KİRAYA VEREN'e bildirir; yeniden temin/düzenleme bedeli (yetkili servis veya piyasa bedeli), noter/trafik/tescil harçları, anahtar kodlama ve kilit değişim giderleri ile bu süreçte oluşan diğer masraflar KİRACI'ya ait olup ilk yazılı bildirimde ödenir. HGS/OGS etiketi KİRAYA VEREN adına tanımlı olsa dahi, etiket bakiyesi ve geçiş ücretlerinden KİRACI sorumludur.`},
-  {no:29, b:'SÖZLEŞMENİN BÜTÜNLÜĞÜ VE DEĞİŞİKLİK', t:`İşbu sözleşme ve ekleri, taraflar arasındaki anlaşmanın tamamını oluşturur ve sözleşme tarihinden önceki tüm sözlü/yazılı anlaşmaların yerine geçer. Sözleşmede yapılacak her türlü değişiklik, ancak yazılı ve her iki tarafça imzalanmış ek protokol ile geçerli olur. Sözleşmenin herhangi bir hükmünün geçersiz veya uygulanamaz sayılması, sözleşmenin diğer hükümlerinin geçerliliğini etkilemez; geçersiz hüküm, tarafların amacına en yakın geçerli bir hükümle değiştirilmiş sayılır.`},
-  {no:30, b:'UYUŞMAZLIKLARIN ÇÖZÜMÜ VE YETKİLİ MAHKEME', t:`İşbu sözleşmenin uygulanmasından doğacak her türlü uyuşmazlıkta Türk hukuku uygulanır; KONYA Mahkemeleri ve İcra Daireleri münhasıran yetkilidir. İşbu sözleşme 2 (iki) nüsha olarak düzenlenmiş, taraflarca okunup anlaşılarak aşağıda belirtilen tarihte imzalanmıştır.`},
+  ...(d.teminatSenediTutar>0 ? [{no:29, b:'TEMİNAT SENEDİ', t:`KİRACI, işbu sözleşmeden doğan ve doğacak tüm borç ve yükümlülüklerinin (kira bedeli, cezai şart, tazminat, hasar bedeli, trafik cezası, geçiş ücreti ve diğer alacaklar dahil) teminatı olarak, KİRAYA VEREN lehine düzenlediği ${tlBicimle(d.teminatSenediTutar)} TL (${tlYaziyla(d.teminatSenediTutar)}) tutarlı, görüldüğünde ödenecek bonoyu (Ek-5) sözleşmenin imzası sırasında, kendi el yazısı ve ıslak imzasıyla düzenleyerek KİRAYA VEREN'e teslim etmiştir. KİRAYA VEREN, KİRACI'nın sözleşmeden doğan bir borcunu vadesinde ödememesi halinde bu senedi, doğmuş ve muaccel hâle gelmiş alacağı ölçüsünde işleme koyabilir; senet bedelini aşan alacaklar için genel hükümlere göre başvurma hakkı saklıdır. KİRACI'nın tüm borçları ödenip ${AR} eksiksiz iade edildikten ve iade sonrası inceleme ile hesap kesinleştikten sonra, en geç 30 (otuz) gün içinde senet KİRACI'ya iade edilir. Teminat senedine ilişkin damga vergisi ve giderler Madde 26 uyarınca KİRACI'ya aittir.`}] : []),
+  {no:(d.teminatSenediTutar>0?30:29), b:'SÖZLEŞMENİN BÜTÜNLÜĞÜ VE DEĞİŞİKLİK', t:`İşbu sözleşme ve ekleri, taraflar arasındaki anlaşmanın tamamını oluşturur ve sözleşme tarihinden önceki tüm sözlü/yazılı anlaşmaların yerine geçer. Sözleşmede yapılacak her türlü değişiklik, ancak yazılı ve her iki tarafça imzalanmış ek protokol ile geçerli olur. Sözleşmenin herhangi bir hükmünün geçersiz veya uygulanamaz sayılması, sözleşmenin diğer hükümlerinin geçerliliğini etkilemez; geçersiz hüküm, tarafların amacına en yakın geçerli bir hükümle değiştirilmiş sayılır.`},
+  {no:(d.teminatSenediTutar>0?31:30), b:'UYUŞMAZLIKLARIN ÇÖZÜMÜ VE YETKİLİ MAHKEME', t:`İşbu sözleşmenin uygulanmasından doğacak her türlü uyuşmazlıkta Türk hukuku uygulanır; KONYA Mahkemeleri ve İcra Daireleri münhasıran yetkilidir. İşbu sözleşme 2 (iki) nüsha olarak düzenlenmiş, taraflarca okunup anlaşılarak aşağıda belirtilen tarihte imzalanmıştır.`},
   ];
 }
 
@@ -14251,6 +14327,24 @@ ${d.notlar?`<div class="madde"><span class="madde-no">ÖZEL ŞARTLAR:</span> ${e
   </div>
 </div>
 
+${d.kefil ? `<h2 style="page-break-before:always;">EK-4 — KEFALET TAAHHÜTNAMESİ (MÜTESELSİL KEFALET)</h2>
+<p style="font-size:11px;">İşbu taahhütname, <strong>${esc(d.sozNo||'')}</strong> numaralı sözleşmenin ayrılmaz ekidir. KİRAYA VEREN: <strong>${esc(d.firmaAdi||'')}</strong> — KİRACI: <strong>${esc(d.kiraci)}</strong></p>
+<p style="font-size:11px;">Aşağıda imzası bulunan kefil; KİRACI'nın işbu sözleşmeden doğan kira bedeli, cezai şart, tazminat, hasar bedeli, trafik cezası ve diğer borçlarından dolayı, <strong>aşağıda kendi el yazısıyla yazdığı azami tutar ve tarihle sınırlı olmak üzere müteselsil kefil olarak</strong> KİRAYA VEREN'e karşı sorumlu olduğunu, KİRAYA VEREN'in önce KİRACI'ya başvurmasını beklemek zorunda olmadığını kabul eder; kefalet sözleşmesinin hükümlerini ve sonuçlarını okuyup anladığını beyan eder.</p>
+<table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:10px;">
+  <tr><td style="width:38%;border:1px solid #999;padding:9px;background:#F5F5F5;"><strong>Kefil Ad Soyad</strong></td><td style="border:1px solid #999;padding:9px;">${esc(d.kefil)}</td></tr>
+  <tr><td style="border:1px solid #999;padding:9px;background:#F5F5F5;"><strong>T.C. Kimlik No</strong></td><td style="border:1px solid #999;padding:9px;">${d.kefilTC?esc(d.kefilTC):'.......................................'}</td></tr>
+  <tr><td style="border:1px solid #999;padding:9px;background:#F5F5F5;"><strong>Adres / Telefon</strong></td><td style="border:1px solid #999;padding:9px;height:34px;">&nbsp;</td></tr>
+  <tr><td style="border:1px solid #999;padding:9px;background:#FFF7E0;"><strong>AZAMİ KEFALET TUTARI</strong><br>(rakamla ve yazıyla — <u>KEFİLİN EL YAZISIYLA</u>)</td><td style="border:1px solid #999;padding:9px;height:52px;">&nbsp;</td></tr>
+  <tr><td style="border:1px solid #999;padding:9px;background:#FFF7E0;"><strong>KEFALET TARİHİ</strong><br>(<u>KEFİLİN EL YAZISIYLA</u>)</td><td style="border:1px solid #999;padding:9px;height:34px;">&nbsp;</td></tr>
+  <tr><td style="border:1px solid #999;padding:9px;background:#FFF7E0;"><strong>“MÜTESELSİL KEFİL” İBARESİ</strong><br>(<u>KEFİLİN EL YAZISIYLA</u>: “Müteselsil kefil olarak ........ TL’ye kadar kefilim.”)</td><td style="border:1px solid #999;padding:9px;height:52px;">&nbsp;</td></tr>
+  <tr><td style="border:1px solid #999;padding:9px;background:#F5F5F5;"><strong>Kefil evli ise eşinin yazılı rızası</strong></td><td style="border:1px solid #999;padding:9px;height:70px;">Eşin Ad Soyadı: ................................................<br>Kefalete rıza veriyorum. &nbsp; İmza: ......................... &nbsp; Tarih: ....../....../..........</td></tr>
+  <tr><td style="border:1px solid #999;padding:9px;background:#F5F5F5;"><strong>KEFİL İMZASI</strong></td><td style="border:1px solid #999;padding:9px;height:62px;">&nbsp;</td></tr>
+</table>
+<p style="font-size:9.5px;color:#555;margin-top:8px;">Not: Sarı zeminli alanlar kefil tarafından <u>kendi el yazısıyla</u> doldurulmalıdır; kefil evli ise eşin yazılı rızası alınmalıdır. Aksi halde taahhütname geçerli olmayabilir.</p>
+` : ''}
+
+${d.teminatSenediTutar>0 ? teminatSenediHtml(d) : ''}
+
 <div class="belge-alt">
   <span><b>${d.firmaAdi ? esc(d.firmaAdi) : 'PEKDOĞRU OTOMOTİV TURİZM TAŞIMACILIK NAKLİYE HAYVANCILIK TİCARET LİMİTED ŞİRKETİ'}</b></span>
   <span>${esc(d.firmaAdres||'')}${altIletisim?'  ·  '+altIletisim:''}</span>
@@ -14485,6 +14579,40 @@ async function sozlesmeDocx(d){
               ]}),
             ]})] : []),
           ]}),
+          ...(d.kefil ? [
+            new Paragraph({ pageBreakBefore: true, spacing: { before: 0, after: 120 }, children: [new TextRun({ text: 'EK-4: KEFALET TAAHHÜTNAMESİ (MÜTESELSİL KEFALET)', bold: true, size: 22, font: 'Arial', underline: { type: UnderlineType.SINGLE } })] }),
+            new Paragraph({ spacing: { before: 40, after: 120 }, children: [new TextRun({ text: `İşbu taahhütname, ${d.sozNo||''} numaralı sözleşmenin ayrılmaz ekidir. KİRAYA VEREN: ${d.firmaAdi||''} — KİRACI: ${d.kiraci}`, size: 19, font: 'Arial' })] }),
+            new Paragraph({ spacing: { before: 40, after: 160 }, children: [new TextRun({ text: 'Aşağıda imzası bulunan kefil; KİRACI\'nın işbu sözleşmeden doğan kira bedeli, cezai şart, tazminat, hasar bedeli, trafik cezası ve diğer borçlarından dolayı, aşağıda kendi el yazısıyla yazdığı azami tutar ve tarihle sınırlı olmak üzere müteselsil kefil olarak KİRAYA VEREN\'e karşı sorumlu olduğunu, KİRAYA VEREN\'in önce KİRACI\'ya başvurmasını beklemek zorunda olmadığını kabul eder; kefalet sözleşmesinin hükümlerini ve sonuçlarını okuyup anladığını beyan eder.', size: 19, font: 'Arial' })] }),
+            new Table({ width: { size: 9360, type: WidthType.DXA }, borders: tblBorder, rows: [
+              new TableRow({ children: [ hucre('Kefil Ad Soyad',{bold:true,bg:'F5F5F5',width:3400}), hucre(d.kefil,{width:5960}) ]}),
+              new TableRow({ children: [ hucre('T.C. Kimlik No',{bold:true,bg:'F5F5F5',width:3400}), hucre(d.kefilTC||'.......................................',{width:5960}) ]}),
+              new TableRow({ children: [ hucre('Adres / Telefon',{bold:true,bg:'F5F5F5',width:3400}), hucre(' ',{width:5960}) ]}),
+              new TableRow({ children: [ hucre('AZAMİ KEFALET TUTARI (rakamla ve yazıyla — KEFİLİN EL YAZISIYLA)',{bold:true,bg:'FFF7E0',width:3400}), hucre(' \n ',{width:5960}) ]}),
+              new TableRow({ children: [ hucre('KEFALET TARİHİ (KEFİLİN EL YAZISIYLA)',{bold:true,bg:'FFF7E0',width:3400}), hucre(' ',{width:5960}) ]}),
+              new TableRow({ children: [ hucre('“MÜTESELSİL KEFİL” İBARESİ (KEFİLİN EL YAZISIYLA: “Müteselsil kefil olarak ........ TL’ye kadar kefilim.”)',{bold:true,bg:'FFF7E0',width:3400}), hucre(' \n ',{width:5960}) ]}),
+              new TableRow({ children: [ hucre('Kefil evli ise eşinin yazılı rızası',{bold:true,bg:'F5F5F5',width:3400}), hucre('Eşin Ad Soyadı: ................................................  Kefalete rıza veriyorum.  İmza: .........................  Tarih: ....../....../..........',{width:5960}) ]}),
+              new TableRow({ children: [ hucre('KEFİL İMZASI',{bold:true,bg:'F5F5F5',width:3400}), hucre(' \n ',{width:5960}) ]}),
+            ]}),
+            new Paragraph({ spacing: { before: 120, after: 0 }, children: [new TextRun({ text: 'Not: Sarı zeminli alanlar kefil tarafından kendi el yazısıyla doldurulmalıdır; kefil evli ise eşin yazılı rızası alınmalıdır. Aksi halde taahhütname geçerli olmayabilir.', size: 16, font: 'Arial', italics: true })] }),
+          ] : []),
+          ...(d.teminatSenediTutar>0 ? [
+            new Paragraph({ pageBreakBefore: true, spacing: { before: 0, after: 120 }, children: [new TextRun({ text: 'EK-5: TEMİNAT SENEDİ (BONO)', bold: true, size: 22, font: 'Arial', underline: { type: UnderlineType.SINGLE } })] }),
+            new Paragraph({ spacing: { before: 40, after: 160 }, children: [new TextRun({ text: `İşbu ek, ${d.sozNo||''} numaralı sözleşmenin teminat senedine ilişkin maddesi kapsamında KİRAYA VEREN'e teslim edilen bononun düzenleme biçimidir. Senet, KİRACI (tüzel kişi ise yetkili temsilcisi) tarafından kendi el yazısıyla ve ıslak imzayla doldurulup imzalanır; fotokopi veya dijital imza yeterli değildir.`, size: 19, font: 'Arial' })] }),
+            new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120, after: 120 }, children: [new TextRun({ text: 'B O N O', bold: true, size: 36, font: 'Arial' })] }),
+            new Table({ width: { size: 9360, type: WidthType.DXA }, borders: tblBorder, rows: [
+              new TableRow({ children: [ hucre('Düzenleme yeri',{bold:true,bg:'F5F5F5',width:2340}), hucre('Konya',{width:2340}), hucre('Düzenleme tarihi',{bold:true,bg:'F5F5F5',width:2340}), hucre(d.tarih||' ',{width:2340}) ]}),
+              new TableRow({ children: [ hucre('Ödeme yeri',{bold:true,bg:'F5F5F5',width:2340}), hucre('Konya',{width:2340}), hucre('Vade',{bold:true,bg:'F5F5F5',width:2340}), hucre('Görüldüğünde',{width:2340}) ]}),
+              new TableRow({ children: [ hucre('Tutar',{bold:true,bg:'F5F5F5',width:2340}), hucre(`${tlBicimle(d.teminatSenediTutar)} TL  (${tlYaziyla(d.teminatSenediTutar)})`,{width:7020,span:3,bold:true}) ]}),
+            ]}),
+            new Paragraph({ spacing: { before: 160, after: 160 }, children: [new TextRun({ text: `İşbu emre yazılı senedimin (bononun) görüldüğünde, ${d.firmaAdi||''}${d.firmaVergiNo?' ('+d.firmaVergiNo+')':''} veya emrine, yukarıda yazılı ${tlBicimle(d.teminatSenediTutar)} TL (${tlYaziyla(d.teminatSenediTutar)}) tutarı kayıtsız ve şartsız olarak ödeyeceğim.`, size: 21, font: 'Arial' })] }),
+            new Table({ width: { size: 9360, type: WidthType.DXA }, borders: tblBorder, rows: [
+              new TableRow({ children: [ hucre('Lehtar (Alacaklı)',{bold:true,bg:'F5F5F5',width:3000}), hucre(`${d.firmaAdi||''}${d.firmaVergiNo?' ('+d.firmaVergiNo+')':''}`,{width:6360}) ]}),
+              new TableRow({ children: [ hucre('Düzenleyen (Borçlu)',{bold:true,bg:'F5F5F5',width:3000}), hucre(`${d.kiraci||''}${(d.kiraciVKN||d.kiraciVergi)?' — TC/VKN: '+(d.kiraciVKN||d.kiraciVergi):''}`,{width:6360}) ]}),
+              new TableRow({ children: [ hucre('Düzenleyenin adresi',{bold:true,bg:'F5F5F5',width:3000}), hucre(d.kiraciAdres||' ',{width:6360}) ]}),
+              new TableRow({ children: [ hucre('Düzenleyenin imzası (ıslak imza + kaşe)',{bold:true,bg:'F5F5F5',width:3000}), hucre('Ad Soyad / Unvan: ......................................................',{width:6360}) ]}),
+            ]}),
+            new Paragraph({ spacing: { before: 120, after: 0 }, children: [new TextRun({ text: 'Not: Senet kayıtsız şartsız bir ödeme vaadi içerir; senedin hangi borcun teminatı olduğu sözleşmenin ilgili maddesinde düzenlenmiştir. Düzenleme tarihi, tutar ve imza dışında alan boş bırakılmamalıdır.', size: 16, font: 'Arial', italics: true })] }),
+          ] : []),
         ]
       }]
     });
@@ -14910,6 +15038,9 @@ function ykSihirbaziHtml(){
             <div class="iade-field"><label>Kefil TC No</label><input type="text" id="ykKefilTC" placeholder="11 haneli TC" maxlength="11"></div>
           </div>
           <div class="iade-row">
+            <div class="iade-field"><label>Teminat senedi tutarı (TL, opsiyonel)</label><input type="text" inputmode="decimal" id="ykTeminatSenedi" placeholder="Boş bırakılırsa senet yok"></div>
+          </div>
+          <div class="iade-row">
             <div class="iade-field">
               <label>Teslim yakıt seviyesi</label>
               <select id="ykSozYakit">
@@ -15033,6 +15164,7 @@ async function ykSozlesmeyeIlerle(){
     sozlesmeTip: 'Operasyonel Kiralama',
     kiraci, kiraciVergi: (musteri&&(musteri.vkn||musteri.tc))||'', kiraciAdres: (musteri&&musteri.adres)||'', kiraciTel: (musteri&&musteri.telefon)||'', kiraciEhliyet: (musteri&&musteri.ehliyetNo)||'', kiraciVKN: (musteri&&(musteri.vkn||musteri.tc))||'',
     kefil: ykKefilAd, kefilTC: ykKefilTCNo,
+    teminatSenediTutar: senetTutarAyikla((document.getElementById('ykTeminatSenedi')||{}).value),
     yakit: ykSozYakitDeger, teslimYer: ykTeslimYerDeger,
     bas: basTxt, bitis: bitisTxt,
     plaka: v.plaka, marka: v.marka||'', model: v.model||'',
@@ -15184,7 +15316,7 @@ function ykTeslimTaniMetni(){
       'sözleşme:'+(soz ? (soz.data ? 'var' : 'VERİ YOK') : 'YOK'),
       'foto:'+(soz ? sozTeslimFotoSayisi(soz) : '-'),
       'taslak:'+(t ? ((t.kimlik?'kimlikli':'kimliksiz')+(t.islem?',işlem-açık':'')+(t.gecis?',geçiş':'')) : 'yok'),
-      'sürüm:399'
+      'sürüm:401'
     ].join(' · ');
   }catch(e){ return 'tanı okunamadı ('+((e&&e.message)||e)+')'; }
 }
@@ -15626,6 +15758,10 @@ function renderKiralamaPage(){
         <div class="field">
           <label>Kefil TC No</label>
           <input type="text" id="sozKefilTC" placeholder="Kefilin 11 haneli TC kimlik no" maxlength="11">
+        </div>
+        <div class="field">
+          <label>Teminat Senedi Tutarı (TL, opsiyonel)</label>
+          <input type="text" inputmode="decimal" id="sozTeminatSenedi" placeholder="Boş bırakılırsa sözleşmede teminat senedi yok">
         </div>
         <div class="field">
           <label>Araç Rengi</label>
